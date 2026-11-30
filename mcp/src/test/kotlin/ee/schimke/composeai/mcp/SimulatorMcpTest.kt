@@ -1565,4 +1565,101 @@ class SimulatorMcpTest {
       idleMcp.shutdown()
     }
   }
+
+  @Test
+  fun `pairModule and firebase options validate and forward to the launch`() {
+    val projectDir = tmp.newFolder("paired-project")
+    File(projectDir, "settings.gradle.kts").writeText("")
+
+    val noProject = call(SimulatorMcp.LAUNCH, buildJsonObject { put("pairModule", ":wearApp") })
+    assertThat(noProject.isError).isTrue()
+
+    val bothPair =
+      call(
+        SimulatorMcp.LAUNCH,
+        buildJsonObject {
+          put("project", projectDir.path)
+          put("pair", apk().path)
+          put("pairModule", ":wearApp")
+        },
+      )
+    assertThat(bothPair.isError).isTrue()
+
+    val pairedFake =
+      """
+      echo '{"event":"launch","apps":["phone","watch"]}'
+      echo '{"device":"phone","event":"ready","package":"com.example","width":540,"height":960}'
+      echo '{"device":"watch","event":"ready","package":"com.example.wear","width":454,"height":454}'
+      while IFS= read -r line; do
+        id=$(printf '%s' "${'$'}line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+        echo "{\"id\":${'$'}id,\"ok\":true,\"result\":{\"sent\":${'$'}line}}"
+      done
+      """
+        .trimIndent()
+    val pairedStarted = mutableListOf<List<String>>()
+    val pairedMcp =
+      SimulatorMcp(
+        start = { args, _ ->
+          pairedStarted += args
+          ProcessBuilder("bash", "-c", pairedFake).start()
+        },
+        readyTimeoutMs = 10_000,
+        commandTimeoutMs = 10_000,
+        bridgeFile = null,
+        initialScreenshotTimeoutMs = 0L,
+      )
+    try {
+      val launch = runBlocking {
+        pairedMcp.handle(
+          SimulatorMcp.LAUNCH,
+          buildJsonObject {
+            put("project", projectDir.path)
+            put("module", ":androidApp")
+            put("pairModule", ":wearApp")
+            put("firebaseEmulator", "auth")
+            put("firebaseProject", "confetti-dev")
+          },
+        )!!
+      }
+      assertThat(launch.isError).isNull()
+      assertThat(pairedStarted.single())
+        .containsAtLeast(
+          "--project",
+          projectDir.absolutePath,
+          "--module",
+          ":androidApp",
+          "--pair-module",
+          ":wearApp",
+          "--firebase-emulator",
+          "auth",
+          "--firebase-project",
+          "confetti-dev",
+        )
+        .inOrder()
+
+      val launchProps =
+        pairedMcp
+          .toolDefs()
+          .single { it.name == SimulatorMcp.LAUNCH }
+          .inputSchema
+          .jsonObject[
+            "properties",
+          ]!!
+          .jsonObject
+      assertThat(launchProps.keys)
+        .containsAtLeast("pairModule", "firebaseEmulator", "firebaseProject")
+      val reloadProps =
+        pairedMcp
+          .toolDefs()
+          .single { it.name == SimulatorMcp.RELOAD }
+          .inputSchema
+          .jsonObject[
+            "properties",
+          ]!!
+          .jsonObject
+      assertThat(reloadProps.keys).contains("device")
+    } finally {
+      pairedMcp.shutdown()
+    }
+  }
 }

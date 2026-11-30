@@ -409,6 +409,19 @@ class SimulatorMcp(
     }
     val pair = args.string("pair")?.let { File(it).absoluteFile }
     if (pair != null && !pair.isFile) return error("simulator_launch: no such APK to pair: $pair")
+    val pairModule = args.string("pairModule")?.takeIf { it.isNotBlank() }
+    if (pairModule != null) {
+      if (project == null) {
+        return error("simulator_launch: `pairModule` requires `project` (the Gradle build).")
+      }
+      if (pair != null) {
+        return error("simulator_launch: pass either `pair` or `pairModule`, not both.")
+      }
+      if (adbDevice) {
+        return error("simulator_launch: `adb` runs one device; drop `pairModule`.")
+      }
+    }
+    val hasPair = pair != null || pairModule != null
     val cliArgs = buildList {
       // `launch` is the CLI's original name for `android-simulator`, kept there as a trampoline to
       // it. Every CLI release has `launch`, and the launcher found here can be an older one than
@@ -417,6 +430,7 @@ class SimulatorMcp(
       file?.let { add(it.path) }
       project?.let { addAll(listOf("--project", it.path)) }
       args.string("module")?.let { addAll(listOf("--module", it)) }
+      pairModule?.let { addAll(listOf("--pair-module", it)) }
       args.string("variant")?.let { addAll(listOf("--variant", it)) }
       if (args.boolean("live") == true) add("--live")
       when (args.boolean("standby")) {
@@ -442,6 +456,8 @@ class SimulatorMcp(
       args.string("fingerprint")?.let { addAll(listOf("--fingerprint", it)) }
       pair?.let { addAll(listOf("--pair", it.path)) }
       args.string("pairQualifiers")?.let { addAll(listOf("--pair-qualifiers", it)) }
+      args.string("firebaseEmulator")?.let { addAll(listOf("--firebase-emulator", it)) }
+      args.string("firebaseProject")?.let { addAll(listOf("--firebase-project", it)) }
       installs.forEach { addAll(listOf("--install", it.path)) }
       watchfaceArg?.let { addAll(listOf("--watchface", it)) }
       dwfRuntimeArg?.let { addAll(listOf("--dwf-runtime", it)) }
@@ -472,7 +488,7 @@ class SimulatorMcp(
         return error("simulator_launch: could not start compose-preview: ${e.message}")
       }
     val id = "sim-${nextId.getAndIncrement()}"
-    val expectedReadies = if (adbDevice) 1 else (if (pair != null) 2 else 1) + installs.size
+    val expectedReadies = if (adbDevice) 1 else (if (hasPair) 2 else 1) + installs.size
     val simulator =
       Simulator(
         id,
@@ -481,7 +497,7 @@ class SimulatorMcp(
           ?: project?.name
           ?: if (adbDevice) "device" else (formFactor ?: "app"),
         process,
-        devices = if (pair != null && installs.isEmpty()) PAIRED else emptySet(),
+        devices = if (hasPair && installs.isEmpty()) PAIRED else emptySet(),
         expectedReadies = expectedReadies,
         onExit = { exited ->
           if (simulators.remove(id, exited)) {
@@ -551,7 +567,7 @@ class SimulatorMcp(
       if (conversions.isNotEmpty()) {
         put(
           "conversion",
-          if (pair == null && installs.isEmpty()) conversions.first() else JsonArray(conversions),
+          if (!hasPair && installs.isEmpty()) conversions.first() else JsonArray(conversions),
         )
       }
       put("events", events)
@@ -1320,7 +1336,10 @@ class SimulatorMcp(
             "dataLayer":{"type":"string","enum":["agent"],"description":"Simulate the Wearable Data Layer with you as the peer: what the app sends arrives as datalayer events of kind send; simulator_command dataLayer {action} connects a peer, puts data items, sends messages and replies."},
             "fingerprint":{"type":"string","description":"Build.FINGERPRINT in place of Robolectric's 'robolectric', which some apps check to skip real work under tests."},
             "pair":{"type":"string","description":"Absolute path to a Wear OS APK to run as this phone app's paired watch."},
+            "pairModule":{"type":"string","description":"With project: the Wear OS app module to build and pair as the watch (e.g. :wearApp)."},
             "pairQualifiers":{"type":"string","description":"The paired watch's display qualifiers (default a large round watch)."},
+            "firebaseEmulator":{"type":"string","description":"Connect Firebase SDKs to a Firebase Local Emulator Suite: 'auth', 'auth,firestore', 'auto', 'auth=9099,...', or a firebase.json path."},
+            "firebaseProject":{"type":"string","description":"Firebase project ID override for emulator wiring (defaults to .firebaserc, the APK's project_id resource, or demo-simulator)."},
             "install":{"type":"array","items":{"type":"string"},"description":"Additional APKs to install on the same simulated device (shared DeviceBus), e.g. a complication provider or Watch Face Push app."},
             "watchface":{"type":"string","description":"Wear: initial watch face to activate on launch — an APK path, a package name, or a WatchFaceService component (pkg/.Cls). Implies launcher on Wear."},
             "dwfRuntime":{"type":"string","description":"Wear Declarative Watch Face runtime APK path, or 'auto' to use a cached/pulled DeclarativeWatchFaceRuntime.apk and fall back to built-in WFF compilation."},
@@ -1669,6 +1688,7 @@ class SimulatorMcp(
           """
           {"type":"object","properties":{
             "simulator":{"type":"string","description":"Simulator id; optional when only one runs."},
+            "device":{"type":"string","description":"With a paired project launch (pairModule): which device reloads (default phone/primary, or watch)."},
             "full":{"type":"boolean","description":"Rebuild and reinstall the APK instead of overlaying classes."},
             "files":{"type":"array","items":{"type":"string"},"description":"The source files edited since the last reload (absolute paths). The preview build compiles them first, so the reload runs no Gradle."},
             "hotswap":{"type":"boolean","description":"false restarts the app even when the edit could be hot-swapped (default true)."},

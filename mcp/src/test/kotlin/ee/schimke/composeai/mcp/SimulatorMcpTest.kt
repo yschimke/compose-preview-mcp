@@ -533,6 +533,15 @@ class SimulatorMcpTest {
         .containsExactly("phone/com.example.debug", "watch")
         .inOrder()
 
+      // stderr is read asynchronously from stdout; wait until all three startup lines are buffered
+      // before asserting device-filtered results (including exclusion of [phone2] and [watch]).
+      val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+      while (System.nanoTime() < deadline) {
+        val all = runBlocking { paired.handle(SimulatorMcp.LOGS, buildJsonObject {})!! }
+        if (all.structuredContent!!["lines"]!!.jsonArray.size >= 3) break
+        Thread.sleep(10)
+      }
+
       val phoneLogs = runBlocking {
         paired.handle(SimulatorMcp.LOGS, buildJsonObject { put("device", "phone") })!!
       }

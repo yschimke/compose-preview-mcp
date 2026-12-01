@@ -1,11 +1,11 @@
 {
   "repository": "https://github.com/yschimke/compose-preview-server",
-  "release": "v3.200.0",
+  "release": "v3.209.0",
   "files": {
     "compose-preview-viewer.html": {
       "path": "mcp-app/compose-preview-viewer.html",
-      "commit": "d3a49e991e2450058320fc64d8652ee45e21ca1b",
-      "sha256": "538e0f303325182942f70293f31b09f5b7eec7d45c7e11b250f2d87aabd71c58"
+      "commit": "c8241b276e942457440ddae75f6e0f325bca6982",
+      "sha256": "2ee4125fe52f8f7345d56bed7076969d03f236e2b9a819ddb568dc7fc0d6b7e3"
     },
     "preview-library.html": {
       "path": "mcp-app/preview-library.html",

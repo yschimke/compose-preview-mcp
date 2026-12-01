@@ -924,7 +924,7 @@ class SimulatorMcp(
     val lines =
       simulator
         .stderrLines()
-        .filter { device == null || it.startsWith("[$device] ") }
+        .filter { device == null || it.startsWith("[$device] ") || it.startsWith("[$device/") }
         .filter { filter == null || it.contains(filter) }
         .takeLast((args.int("lines") ?: DEFAULT_LOG_LINES).coerceIn(1, STDERR_LINES))
     return CallToolResult(
@@ -1012,11 +1012,14 @@ class SimulatorMcp(
       get() = deviceInfo.getNow(null)
 
     /**
-     * All device targets reported by this simulator (`["phone", "watch"]` for `--pair`, or the
-     * sorted `ready` device keys for multi-app `--pair` + `--install` launches).
+     * All device targets reported by this simulator (`["phone", "watch"]` or `["phone/<package>",
+     * "watch"]` for `--pair`, or the `launch` / `ready` keys for multi-app `--pair` + `--install`
+     * launches).
      */
     fun deviceList(): List<String> =
       when {
+        launchedApps.size > 1 -> launchedApps
+        readies.size > 1 -> readies.keys.sorted()
         devices.isNotEmpty() -> devices.sorted()
         readies.isNotEmpty() -> readies.keys.sorted()
         else -> emptyList()
@@ -1024,6 +1027,7 @@ class SimulatorMcp(
 
     /** With `adb` and an APK: its `installed` or `installFailed` event. */
     val install = CompletableFuture<JsonObject>()
+    @Volatile private var launchedApps: List<String> = emptyList()
     private val readies = ConcurrentHashMap<String, JsonObject>()
     private val pending = ConcurrentHashMap<Long, CompletableFuture<Reply>>()
     private val events = ConcurrentLinkedQueue<JsonElement>()
@@ -1073,6 +1077,11 @@ class SimulatorMcp(
             }
           pending.remove(id)?.complete(reply)
         }
+        message.string("event") == "launch" -> {
+          onLaunch(message)
+          events.add(message)
+          while (events.size > MAX_EVENTS) events.poll()
+        }
         message.string("event") == "ready" -> onReady(message)
         message.string("event") == "device" ->
           deviceInfo.complete(JsonObject(message.filterKeys { it != "event" }))
@@ -1087,20 +1096,52 @@ class SimulatorMcp(
       }
     }
 
+    private fun onLaunch(message: JsonObject) {
+      val apps =
+        (message["apps"] as? JsonArray)
+          ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank) }
+          .orEmpty()
+      if (apps.isNotEmpty()) {
+        launchedApps = apps
+        maybeCompleteReady()
+      }
+    }
+
     private fun onReady(message: JsonObject) {
       val info = JsonObject(message.filterKeys { it != "event" })
-      if (devices.isEmpty() && expectedReadies <= 1) {
+      if (devices.isEmpty() && expectedReadies <= 1 && launchedApps.size <= 1) {
         ready.complete(info)
         return
       }
       val device = message.string("device") ?: return
       readies[device] = JsonObject(info.filterKeys { it != "device" })
-      if (devices.isNotEmpty()) {
-        if (readies.keys.containsAll(devices)) {
-          ready.complete(JsonObject(devices.associateWith { readies.getValue(it) }))
+      maybeCompleteReady()
+    }
+
+    private fun maybeCompleteReady() {
+      if (ready.isDone) return
+      val expected = launchedApps
+      when {
+        expected.size > 1 -> {
+          if (readies.keys.containsAll(expected)) {
+            ready.complete(JsonObject(expected.associateWith { readies.getValue(it) }))
+          }
         }
-      } else if (readies.size >= expectedReadies) {
-        ready.complete(JsonObject(readies.toSortedMap()))
+        devices.isNotEmpty() -> {
+          if (readies.keys.containsAll(devices)) {
+            ready.complete(JsonObject(devices.associateWith { readies.getValue(it) }))
+          } else if (
+            readies.size >= devices.size &&
+              devices.all { wanted ->
+                readies.keys.any { actual -> actual == wanted || actual.startsWith("$wanted/") }
+              }
+          ) {
+            ready.complete(JsonObject(readies.toSortedMap()))
+          }
+        }
+        readies.size >= expectedReadies -> {
+          ready.complete(JsonObject(readies.toSortedMap()))
+        }
       }
     }
 

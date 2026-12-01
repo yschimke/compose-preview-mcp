@@ -491,6 +491,72 @@ class SimulatorMcpTest {
   }
 
   @Test
+  fun `a paired launch with qualified phone package names completes from launch event and filters phone logs`() {
+    val pairedFake =
+      """
+      echo '{"event":"launch","apps":["phone/com.example.debug","watch"]}'
+      echo '[phone/com.example.debug] I/App: phone up' >&2
+      echo '[phone2] I/App: other phone' >&2
+      echo '{"device":"phone/com.example.debug","event":"ready","package":"com.example.debug"}'
+      echo '[watch] I/App: watch up' >&2
+      echo '{"device":"watch","event":"ready","package":"com.example.debug"}'
+      while IFS= read -r line; do
+        id=$(printf '%s' "${'$'}line" | sed -n 's/.*"id":\([0-9]*\).*/\1/p')
+        echo "{\"device\":\"phone/com.example.debug\",\"id\":${'$'}id,\"ok\":true,\"result\":{}}"
+      done
+      """
+        .trimIndent()
+    val paired =
+      SimulatorMcp(
+        start = { _, _ -> ProcessBuilder("bash", "-c", pairedFake).start() },
+        readyTimeoutMs = 10_000,
+        commandTimeoutMs = 10_000,
+        bridgeFile = null,
+        initialScreenshotTimeoutMs = 0L,
+      )
+    try {
+      val watch = tmp.newFile("wear-qualified.apk")
+      val launch = runBlocking {
+        paired.handle(
+          SimulatorMcp.LAUNCH,
+          buildJsonObject {
+            put("apk", apk().path)
+            put("pair", watch.path)
+          },
+        )!!
+      }
+      assertThat(launch.isError).isNull()
+      val info = launch.structuredContent!!["info"]!!.jsonObject
+      assertThat(info.keys).containsExactly("phone/com.example.debug", "watch")
+      val meta = launch.meta!![SimulatorMcp.RESULT_META_KEY]!!.jsonObject
+      assertThat(meta["devices"]!!.jsonArray.map { it.jsonPrimitive.content })
+        .containsExactly("phone/com.example.debug", "watch")
+        .inOrder()
+
+      val phoneLogs = runBlocking {
+        paired.handle(SimulatorMcp.LOGS, buildJsonObject { put("device", "phone") })!!
+      }
+      assertThat(
+          phoneLogs.structuredContent!!["lines"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+        .containsExactly("[phone/com.example.debug] I/App: phone up")
+
+      val exactPhoneLogs = runBlocking {
+        paired.handle(
+          SimulatorMcp.LOGS,
+          buildJsonObject { put("device", "phone/com.example.debug") },
+        )!!
+      }
+      assertThat(
+          exactPhoneLogs.structuredContent!!["lines"]!!.jsonArray.map { it.jsonPrimitive.content },
+        )
+        .containsExactly("[phone/com.example.debug] I/App: phone up")
+    } finally {
+      paired.shutdown()
+    }
+  }
+
+  @Test
   fun `restart and update are the cli's own commands, with their timings and events`() {
     call(SimulatorMcp.LAUNCH, buildJsonObject { put("apk", apk().path) })
 

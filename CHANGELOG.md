@@ -1,5 +1,26 @@
 # Changelog
 
+## [4.28.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.27.0...v4.28.0) (2026-12-01)
+
+
+### Features
+
+* **simulator:** add pairModule, firebaseEmulator, firebaseProject, and watch reload device ([#267](https://github.com/yschimke/compose-preview-mcp/issues/267)) ([90059d6](https://github.com/yschimke/compose-preview-mcp/commit/90059d6df7822de73a14f293910379155013939b))
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.105.0 ([#268](https://github.com/yschimke/compose-preview-mcp/issues/268)) ([5f0f7d4](https://github.com/yschimke/compose-preview-mcp/commit/5f0f7d40b7939c41ad5fc012e5e72d8f7bc81d15))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.106.0 ([#269](https://github.com/yschimke/compose-preview-mcp/issues/269)) ([6988887](https://github.com/yschimke/compose-preview-mcp/commit/69888876ebf8ab74c12d88a4b933bb7d91d83b6c))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.107.0 ([#270](https://github.com/yschimke/compose-preview-mcp/issues/270)) ([730e601](https://github.com/yschimke/compose-preview-mcp/commit/730e6014a591542797268991bd9205dcb18ff036))
+* **deps:** update dependency ee.schimke.composeai:remote-compose-player-js-dist to v3 ([#261](https://github.com/yschimke/compose-preview-mcp/issues/261)) ([7033ca7](https://github.com/yschimke/compose-preview-mcp/commit/7033ca7c3c901ba37c3249a547d40e5278691f35))
+* **deps:** update dependency ee.schimke.composeai:remote-compose-player-js-dist to v3.10.0 ([#264](https://github.com/yschimke/compose-preview-mcp/issues/264)) ([6a9d3fd](https://github.com/yschimke/compose-preview-mcp/commit/6a9d3fd5c06c078b7dd58de0896da11918ca75c0))
+* **deps:** update ktor to v3.6.2 ([#259](https://github.com/yschimke/compose-preview-mcp/issues/259)) ([64e0830](https://github.com/yschimke/compose-preview-mcp/commit/64e083092e3dae1493dc423b08332617eea4c53d))
+* **mcp-app:** take the viewer and preview library from compose-preview-server v3.209.0 ([#257](https://github.com/yschimke/compose-preview-mcp/issues/257)) ([9bd132c](https://github.com/yschimke/compose-preview-mcp/commit/9bd132cfdbfc72dd15356b96abfa630469646d75))
+* **mcp:** honor launch event device names on paired simulator launches ([#272](https://github.com/yschimke/compose-preview-mcp/issues/272)) ([900c1dc](https://github.com/yschimke/compose-preview-mcp/commit/900c1dc536346045722833a268146138306e0889))
+* refresh stale launch descriptors older than watched build files ([#262](https://github.com/yschimke/compose-preview-mcp/issues/262)) ([e826b5d](https://github.com/yschimke/compose-preview-mcp/commit/e826b5df1e96942b7d1ef32fd146435711f1467a))
+* sweep orphaned MCP and daemon temp entries on server startup ([#263](https://github.com/yschimke/compose-preview-mcp/issues/263)) ([bf49426](https://github.com/yschimke/compose-preview-mcp/commit/bf49426b334c2cd8a916e20a6f3747caf7598b8d))
+
 ## [4.27.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.26.0...v4.27.0) (2026-11-25)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.29.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.28.0...v4.29.0) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** update compose-ai-tools to 2.107.3, compose-preview-daemon to 3.30.0 and contracts to 3.48.0 ([#274](https://github.com/yschimke/compose-preview-mcp/issues/274)) ([0910d02](https://github.com/yschimke/compose-preview-mcp/commit/0910d029155af8a24fdc6b0dcf2a1ce6490a1eac))
+
 ## [4.28.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.27.0...v4.28.0) (2026-12-01)
 
 

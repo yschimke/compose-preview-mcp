@@ -1,7 +1,13 @@
 pluginManagement {
   repositories {
+    google {
+      mavenContent {
+        includeGroupAndSubgroups("androidx")
+        includeGroupAndSubgroups("com.android")
+        includeGroupAndSubgroups("com.google")
+      }
+    }
     gradlePluginPortal()
-    google()
     mavenCentral()
   }
 }
@@ -9,19 +15,29 @@ pluginManagement {
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
   repositories {
-    google()
+    google {
+      mavenContent {
+        includeGroupAndSubgroups("androidx")
+        includeGroupAndSubgroups("com.android")
+        includeGroupAndSubgroups("com.google")
+      }
+    }
     mavenCentral()
 
     // The UI-builder editor archive (`compose-preview-ui-builder-web`, ~40 MB Wasm) for
     // `design_open`, shipped as a GitHub release asset rather than on Maven Central; an ivy
     // repository keeps it a normal versioned dependency. `metadataSources { artifact() }` because
     // the asset has no POM/module metadata. The pattern spells the tag's `v` prefix separately from
-    // the file name's. Fenced to this one module.
-    ivy("https://github.com/yschimke/compose-ui-builder/releases/download") {
-      name = "uiBuilderWebRelease"
-      patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
-      content { includeModule("ee.schimke.composeai", "compose-preview-ui-builder-web") }
-      metadataSources { artifact() }
+    // the file name's. Fenced exclusively to this one module.
+    exclusiveContent {
+      forRepository {
+        ivy("https://github.com/yschimke/compose-ui-builder/releases/download") {
+          name = "uiBuilderWebRelease"
+          patternLayout { artifact("v[revision]/[module]-[revision].[ext]") }
+          metadataSources { artifact() }
+        }
+      }
+      filter { includeModule("ee.schimke.composeai", "compose-preview-ui-builder-web") }
     }
   }
 }

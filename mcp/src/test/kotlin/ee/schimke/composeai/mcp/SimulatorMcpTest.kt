@@ -1351,9 +1351,14 @@ class SimulatorMcpTest {
     val content = mcp.readResource(descriptor.uri)!!.contents.single() as ResourceContents.Text
     assertThat(content.text).contains("const LIVE_POLL_MS = 1000;")
     assertThat(content.text).contains("let userPausedLive = false;")
-    assertThat(content.text).contains("entry.img.dataset.lastB64 === b64")
+    assertThat(content.text).contains("let screenshotInFlight = false;")
+    assertThat(content.text).contains("entry.img.dataset.lastB64 !== b64")
     assertThat(content.text).contains("isPaired()")
     assertThat(content.text).contains("setTimeout(() => {")
+    assertThat(content.text).contains("function clearScreens()")
+    assertThat(content.text).contains("function resetSessionState(")
+    assertThat(content.text).contains(".device-card[hidden] { display: none; }")
+    assertThat(content.text).contains(".screen-wrap img[hidden] { display: none; }")
   }
 
   @Test

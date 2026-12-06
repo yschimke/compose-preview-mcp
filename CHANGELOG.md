@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.30.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.29.0...v4.30.0) (2026-12-06)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.108.1 ([#282](https://github.com/yschimke/compose-preview-mcp/issues/282)) ([7a61234](https://github.com/yschimke/compose-preview-mcp/commit/7a61234ece03ccf6f6dfc56af0021a29145602ea))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.0 ([#283](https://github.com/yschimke/compose-preview-mcp/issues/283)) ([39b837f](https://github.com/yschimke/compose-preview-mcp/commit/39b837f1ee9653a7fbceacd8b01bdc90b3ab7d65))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.2 ([#284](https://github.com/yschimke/compose-preview-mcp/issues/284)) ([625ebf9](https://github.com/yschimke/compose-preview-mcp/commit/625ebf96d7fe470d7d414dacb13b4892e2bf51b1))
+* **mcp-app:** take the viewer and preview library from compose-preview-server v3.210.0 ([#277](https://github.com/yschimke/compose-preview-mcp/issues/277)) ([6fca8cb](https://github.com/yschimke/compose-preview-mcp/commit/6fca8cb0d63097e2cdf3628bd10d379a95a18917))
+* **mcp:** avoid disabling toolbar on Live polls and reset device/screen state on session switch or stop ([#287](https://github.com/yschimke/compose-preview-mcp/issues/287)) ([f0ffe90](https://github.com/yschimke/compose-preview-mcp/commit/f0ffe90246a03d0f7970fd452629f96783f8d475))
+
 ## [4.29.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.28.0...v4.29.0) (2026-12-01)
 
 

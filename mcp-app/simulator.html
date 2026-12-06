@@ -91,6 +91,7 @@
     display: flex; flex-direction: column; align-items: center; gap: 6px;
     max-width: 100%;
   }
+  .device-card[hidden] { display: none; }
   .device-label {
     display: inline-flex; align-items: center; gap: 6px;
     font-size: 11px; font-weight: 600; color: var(--fg-2);
@@ -121,6 +122,7 @@
     display: block; max-width: 100%; max-height: 64vh; width: auto; height: auto;
     cursor: crosshair; -webkit-user-drag: none;
   }
+  .screen-wrap img[hidden] { display: none; }
   .screens.paired .device-card[data-device="phone"] .screen-wrap img,
   .screens.paired .device-card[data-device^="phone/"] .screen-wrap img {
     max-height: 58vh;
@@ -281,6 +283,7 @@
   let nextId = 1;
   let initialized = false;
   let busy = false;
+  let screenshotInFlight = false;
   let liveTimer = null;
   let discoveryTimer = null;
   let lastHeight = 0;
@@ -430,6 +433,7 @@
     const card = document.createElement('div');
     card.className = 'device-card';
     card.dataset.device = deviceKey;
+    card.hidden = true;
 
     const label = document.createElement('div');
     label.className = 'device-label';
@@ -454,6 +458,7 @@
       : `Android Simulator ${deviceKey} display`;
     img.draggable = false;
     img.dataset.device = deviceKey;
+    img.hidden = true;
 
     attachPointerHandlers(img, wrap, deviceKey);
     img.addEventListener('load', () => {
@@ -473,7 +478,39 @@
     return entry;
   }
 
+  function clearScreens() {
+    for (const entry of screenCards.values()) {
+      entry.card.remove();
+    }
+    screenCards.clear();
+    screensEl.classList.remove('paired');
+    screensEl.hidden = true;
+    emptyEl.hidden = false;
+    reportSize();
+  }
+
+  function resetSessionState({ clearSimId = false } = {}) {
+    if (clearSimId) {
+      state.simulatorId = null;
+      state.appName = null;
+    }
+    state.devices = [];
+    state.device = null;
+    state.lastPackage = null;
+    state.lastActivity = null;
+    state.lastAction = null;
+    state.events = [];
+    state.logs = [];
+    clearScreens();
+  }
+
   function syncScreenCards() {
+    if (!state.running && screenCards.size === 0) {
+      screensEl.classList.remove('paired');
+      screensEl.hidden = true;
+      emptyEl.hidden = false;
+      return;
+    }
     const keys = activeDeviceKeys();
     const keySet = new Set(keys);
     for (const [k, entry] of screenCards.entries()) {
@@ -483,14 +520,21 @@
       }
     }
     screensEl.classList.toggle('paired', keys.length > 1);
+    let anyLoaded = false;
     for (const k of keys) {
       const entry = ensureScreenCard(k);
+      const hasImage = Boolean(entry.img.dataset.lastB64);
+      entry.img.hidden = !hasImage;
+      entry.card.hidden = !hasImage;
+      if (hasImage) anyLoaded = true;
       entry.label.hidden = keys.length <= 1;
       entry.card.classList.toggle(
         'selected',
         keys.length > 1 && state.device === k,
       );
     }
+    screensEl.hidden = !anyLoaded;
+    emptyEl.hidden = anyLoaded;
   }
 
   function selectActiveDevice(device) {
@@ -509,9 +553,12 @@
       ? device
       : (isPaired() ? (state.device || state.devices[0]) : DEFAULT_DEVICE_KEY);
     const entry = ensureScreenCard(key);
-    if (entry.img.dataset.lastB64 === b64) return;
-    entry.img.dataset.lastB64 = b64;
-    entry.img.src = `data:image/png;base64,${b64}`;
+    if (entry.img.dataset.lastB64 !== b64) {
+      entry.img.dataset.lastB64 = b64;
+      entry.img.src = `data:image/png;base64,${b64}`;
+    }
+    entry.img.hidden = false;
+    entry.card.hidden = false;
     screensEl.hidden = false;
     emptyEl.hidden = true;
     reportSize();
@@ -591,6 +638,7 @@
   function syncDevicePicker() {
     const list = state.devices;
     if (!Array.isArray(list) || list.length <= 1) {
+      deviceSelect.textContent = '';
       deviceSelect.hidden = true;
       return;
     }
@@ -711,32 +759,71 @@
       const text = Array.isArray(result.content)
         ? result.content.filter(b => b?.type === 'text').map(b => b.text).join('\n')
         : 'Command failed.';
+      if (/no simulator is running|simulator .* is not running/i.test(text)) {
+        state.running = false;
+        selectionEpoch++;
+        commandEpoch++;
+        resetSessionState({ clearSimId: true });
+      }
       showNotice('Simulator error', text || 'Command failed.');
       setStatus('Error');
       syncControls();
+      renderDrawer();
       return;
     }
     clearNotice();
     const meta = result._meta?.[RESULT_META];
     const structured = result.structuredContent || {};
 
+    const incomingSimId =
+      typeof meta?.simulator === 'string'
+        ? meta.simulator
+        : (typeof structured.simulator === 'string' ? structured.simulator : null);
+    if (incomingSimId && state.simulatorId && incomingSimId !== state.simulatorId) {
+      selectionEpoch++;
+      commandEpoch++;
+      resetSessionState();
+    }
+
     if (meta && typeof meta === 'object') {
       if (typeof meta.simulator === 'string') state.simulatorId = meta.simulator;
       if (typeof meta.apk === 'string' && meta.apk) state.appName = meta.apk;
-      if (Array.isArray(meta.devices) && meta.devices.length) state.devices = meta.devices;
-      if (!deviceOverride && typeof meta.device === 'string' && meta.device) {
+      if (Array.isArray(meta.devices)) {
+        state.devices = meta.devices;
+      } else if (Array.isArray(structured.devices)) {
+        state.devices = structured.devices;
+      } else if (
+        typeof meta.simulator === 'string' ||
+        meta.action === 'open' ||
+        meta.action === 'launch' ||
+        meta.running === false
+      ) {
+        state.devices = [];
+      }
+      if (!state.devices.length) {
+        state.device = null;
+      } else if (!deviceOverride && typeof meta.device === 'string' && state.devices.includes(meta.device)) {
         state.device = meta.device;
+      } else if (!state.devices.includes(state.device)) {
+        state.device = state.devices[0];
       }
       if (typeof meta.running === 'boolean') state.running = meta.running;
       if (typeof meta.action === 'string') state.lastAction = meta.action;
     }
     if (typeof structured.simulator === 'string') {
       state.simulatorId = structured.simulator;
-      state.running = true;
+      if (meta?.running !== false) state.running = true;
     }
-    if (typeof structured.stopped === 'string') {
+    if (typeof structured.stopped === 'string' || meta?.running === false) {
+      const stoppedId = typeof structured.stopped === 'string' ? structured.stopped : null;
       state.running = false;
-      setStatus(`Stopped ${structured.stopped}`);
+      selectionEpoch++;
+      commandEpoch++;
+      resetSessionState({ clearSimId: true });
+      setStatus(stoppedId ? `Stopped ${stoppedId}` : 'No running simulator');
+      syncControls();
+      renderDrawer();
+      return;
     }
     if (structured.info) {
       extractInfoFields(structured.info);
@@ -775,8 +862,6 @@
       // Quietly pull fresh screenshot(s) after launch without showing an error banner
       // if the host disabled app-initiated screenshot calls.
       void refreshScreenshot({ quiet: true });
-    } else if (!state.running && typeof structured.stopped === 'string') {
-      setStatus(`Stopped ${structured.stopped}`);
     }
 
     syncControls();
@@ -796,6 +881,7 @@
   }
 
   let selectionEpoch = 0;
+  let commandEpoch = 0;
   let pendingRefresh = false;
 
   async function callToolHttp(name, args) {
@@ -859,32 +945,40 @@
       syncSimPicker();
 
       if (!list.length) {
-        if (state.running) {
+        if (state.running || state.simulatorId || state.devices.length || screenCards.size) {
           state.running = false;
-          state.simulatorId = null;
-          state.devices = [];
-          state.device = null;
+          selectionEpoch++;
+          commandEpoch++;
+          resetSessionState({ clearSimId: true });
           setStatus('No running simulator');
           syncControls();
+          renderDrawer();
         } else {
           setStatus('Waiting for simulator…');
         }
         return;
       }
 
+      const prevSimId = state.simulatorId;
       const current = list.find(s => s.id === state.simulatorId) || list[0];
-      const changed = current.id !== state.simulatorId || !state.running;
+      const simChanged = current.id !== prevSimId;
+      const changed = simChanged || !state.running;
+      if (simChanged) {
+        selectionEpoch++;
+        commandEpoch++;
+        resetSessionState();
+      }
       state.simulatorId = current.id;
       state.appName = current.apk || current.id;
       state.devices = Array.isArray(current.devices) ? current.devices : [];
-      if (state.devices.length && !state.devices.includes(state.device)) {
-        state.device = state.devices[0];
-      }
+      state.device = state.devices.length
+        ? (state.devices.includes(state.device) ? state.device : state.devices[0])
+        : null;
       state.running = Boolean(current.running);
       if (current.info) extractInfoFields(current.info);
       syncControls();
 
-      if (changed && !busy) {
+      if (changed && !busy && !screenshotInFlight) {
         await refreshScreenshot({ quiet: true });
         if (!liveTimer && state.running) {
           startLive();
@@ -895,19 +989,19 @@
     }
   }
 
-  async function captureAllDevices(epoch = selectionEpoch) {
-    const targets = isPaired() ? state.devices : [state.device || null];
+  async function captureAllDevices(epoch = selectionEpoch, cmdEpoch = commandEpoch) {
+    const targets = isPaired() ? [...state.devices] : [state.device || null];
     for (const dev of targets) {
-      if (epoch !== selectionEpoch) return;
+      if (epoch !== selectionEpoch || cmdEpoch !== commandEpoch) return;
       const res = await callTool('simulator_screenshot', simArgs({}, dev));
-      if (epoch !== selectionEpoch) return;
+      if (epoch !== selectionEpoch || cmdEpoch !== commandEpoch) return;
       if (res && !res.isError) state.running = true;
       onToolResult(res, { fromSelf: true, deviceOverride: dev });
     }
   }
 
   function flushPendingRefresh() {
-    if (pendingRefresh && state.running && !busy) {
+    if (pendingRefresh && state.running && !busy && !screenshotInFlight) {
       pendingRefresh = false;
       void refreshScreenshot({ quiet: true });
     }
@@ -915,14 +1009,22 @@
 
   async function refreshScreenshot({ quiet = false } = {}) {
     if ((!state.running && quiet) || busy || !initialized) return;
+    if (screenshotInFlight) {
+      if (!quiet) pendingRefresh = true;
+      return;
+    }
     const epoch = selectionEpoch;
-    busy = true;
-    if (!quiet) setStatus('Capturing…');
-    syncControls();
+    const cmdEpoch = commandEpoch;
+    screenshotInFlight = true;
+    if (!quiet) {
+      busy = true;
+      setStatus('Capturing…');
+      syncControls();
+    }
     try {
-      await captureAllDevices(epoch);
+      await captureAllDevices(epoch, cmdEpoch);
     } catch (err) {
-      if (epoch !== selectionEpoch) return;
+      if (epoch !== selectionEpoch || cmdEpoch !== commandEpoch) return;
       if (quiet && isPermissionOrDisabledError(err)) {
         setStatus('Live view available in Simulator sidebar');
       } else {
@@ -930,8 +1032,11 @@
         setStatus('Error');
       }
     } finally {
-      busy = false;
-      syncControls();
+      screenshotInFlight = false;
+      if (!quiet) {
+        busy = false;
+        syncControls();
+      }
       flushPendingRefresh();
     }
   }
@@ -942,6 +1047,7 @@
       selectActiveDevice(targetDevice);
     }
     const epoch = selectionEpoch;
+    const cmdEpoch = ++commandEpoch;
     busy = true;
     setStatus(`${label}…`);
     syncControls();
@@ -952,10 +1058,10 @@
       onToolResult(res, { fromSelf: true, deviceOverride: targetDevice || null });
       updateModelContext();
       if (!res?.isError && state.running) {
-        await captureAllDevices(epoch);
+        await captureAllDevices(epoch, cmdEpoch);
         if (isPaired()) {
           setTimeout(() => {
-            if (state.running && !busy && epoch === selectionEpoch) {
+            if (state.running && !busy && !screenshotInFlight && epoch === selectionEpoch) {
               void refreshScreenshot({ quiet: true });
             }
           }, 350);
@@ -975,6 +1081,7 @@
   async function runLifecycle(toolName, label) {
     if (!state.running || busy) return;
     const epoch = selectionEpoch;
+    const cmdEpoch = ++commandEpoch;
     busy = true;
     setStatus(`${label}…`);
     syncControls();
@@ -985,7 +1092,7 @@
       onToolResult(res, { fromSelf: true });
       updateModelContext();
       if (toolName !== 'simulator_stop' && !res?.isError && state.running) {
-        await captureAllDevices(epoch);
+        await captureAllDevices(epoch, cmdEpoch);
       }
     } catch (err) {
       if (epoch !== selectionEpoch) return;
@@ -1004,7 +1111,7 @@
     btnLive.setAttribute('aria-pressed', 'true');
     liveTimer = setInterval(() => {
       if (document.visibilityState === 'hidden') return;
-      if (state.running && !busy) void refreshScreenshot({ quiet: true });
+      if (state.running && !busy && !screenshotInFlight) void refreshScreenshot({ quiet: true });
     }, LIVE_POLL_MS);
   }
 
@@ -1021,7 +1128,7 @@
   }
 
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && liveTimer && state.running && !busy) {
+    if (document.visibilityState === 'visible' && liveTimer && state.running && !busy && !screenshotInFlight) {
       void refreshScreenshot({ quiet: true });
     }
   });
@@ -1180,13 +1287,16 @@
     const picked = state.simulators.find(s => s.id === simSelect.value);
     if (!picked) return;
     selectionEpoch++;
+    commandEpoch++;
+    resetSessionState();
     state.simulatorId = picked.id;
     state.appName = picked.apk || picked.id;
     state.devices = Array.isArray(picked.devices) ? picked.devices : [];
     state.device = state.devices[0] || null;
     state.running = Boolean(picked.running);
     syncControls();
-    if (busy) {
+    renderDrawer();
+    if (busy || screenshotInFlight) {
       pendingRefresh = true;
     } else {
       void refreshScreenshot();

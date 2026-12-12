@@ -1,5 +1,16 @@
 # Changelog
 
+## [4.31.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.30.0...v4.31.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.1 ([#290](https://github.com/yschimke/compose-preview-mcp/issues/290)) ([a27e4e1](https://github.com/yschimke/compose-preview-mcp/commit/a27e4e1eee27f9b4a817c3a6b768bd001b0e595f))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.2 ([#293](https://github.com/yschimke/compose-preview-mcp/issues/293)) ([ab1bdf2](https://github.com/yschimke/compose-preview-mcp/commit/ab1bdf236ec80d00b2b167dbfbec9f6105d08c6d))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.3 ([#291](https://github.com/yschimke/compose-preview-mcp/issues/291)) ([b811a71](https://github.com/yschimke/compose-preview-mcp/commit/b811a71366d8a6e4f4d650773c2c5580e95d4d79))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.4 ([#294](https://github.com/yschimke/compose-preview-mcp/issues/294)) ([f04c5b9](https://github.com/yschimke/compose-preview-mcp/commit/f04c5b92cee2d7c9167f7862b7384236428d303f))
+* **deps:** update dependency ee.schimke.composeai:remote-compose-player-js-dist to v4 ([#300](https://github.com/yschimke/compose-preview-mcp/issues/300)) ([32b37be](https://github.com/yschimke/compose-preview-mcp/commit/32b37bed26bd90a529c97e7555a1208569a247b0))
+
 ## [4.30.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.29.0...v4.30.0) (2026-12-06)
 
 

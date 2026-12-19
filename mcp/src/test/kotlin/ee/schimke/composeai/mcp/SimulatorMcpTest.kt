@@ -1359,6 +1359,11 @@ class SimulatorMcpTest {
     assertThat(content.text).contains("function resetSessionState(")
     assertThat(content.text).contains(".device-card[hidden] { display: none; }")
     assertThat(content.text).contains(".screen-wrap img[hidden] { display: none; }")
+    assertThat(content.text).contains("function resolveApiBase(raw)")
+    assertThat(content.text).contains("raw.startsWith('//')")
+    assertThat(content.text).contains("raw.startsWith('/\\\\')")
+    assertThat(content.text).contains("resolved.origin !== window.location.origin")
+    assertThat(content.text).contains("const apiBase = resolveApiBase(rawApiBase);")
   }
 
   @Test
@@ -1379,6 +1384,19 @@ class SimulatorMcpTest {
         bridged.handle(SimulatorMcp.LAUNCH, buildJsonObject { put("apk", apk().path) })
       }
       assertThat(bridgeFile.isFile).isTrue()
+      val posixView =
+        java.nio.file.Files.getFileAttributeView(
+          bridgeFile.toPath(),
+          java.nio.file.attribute.PosixFileAttributeView::class.java,
+        )
+      if (posixView != null) {
+        assertThat(
+            java.nio.file.attribute.PosixFilePermissions.toString(
+              posixView.readAttributes().permissions(),
+            ),
+          )
+          .isEqualTo("rw-------")
+      }
       val discovery = Json.parseToJsonElement(bridgeFile.readText()).jsonObject
       val port = discovery["port"]!!.jsonPrimitive.content.toInt()
       val token = discovery["token"]!!.jsonPrimitive.content
@@ -1391,6 +1409,29 @@ class SimulatorMcpTest {
           as java.net.HttpURLConnection
       assertThat(unauthConn.responseCode).isEqualTo(401)
       unauthConn.disconnect()
+
+      // Wrong token is rejected with 401.
+      val wrongTokenConn =
+        java.net.URI("http://127.0.0.1:$port/api/simulators").toURL().openConnection()
+          as java.net.HttpURLConnection
+      wrongTokenConn.setRequestProperty("X-Simulator-Token", "wrong-$token")
+      assertThat(wrongTokenConn.responseCode).isEqualTo(401)
+      wrongTokenConn.disconnect()
+
+      // Authorization: Bearer header is accepted when valid and rejected when invalid.
+      val wrongBearerConn =
+        java.net.URI("http://127.0.0.1:$port/api/simulators").toURL().openConnection()
+          as java.net.HttpURLConnection
+      wrongBearerConn.setRequestProperty("Authorization", "Bearer wrong")
+      assertThat(wrongBearerConn.responseCode).isEqualTo(401)
+      wrongBearerConn.disconnect()
+
+      val bearerConn =
+        java.net.URI("http://127.0.0.1:$port/api/simulators").toURL().openConnection()
+          as java.net.HttpURLConnection
+      bearerConn.setRequestProperty("Authorization", "Bearer $token")
+      assertThat(bearerConn.responseCode).isEqualTo(200)
+      bearerConn.disconnect()
 
       // Authorized listing returns the running simulator.
       val listConn =

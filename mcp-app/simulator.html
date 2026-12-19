@@ -232,11 +232,30 @@
     cleaned.searchParams.delete('token');
     window.history.replaceState(null, '', cleaned.toString());
   }
+  function resolveApiBase(raw) {
+    if (
+      typeof raw !== 'string' ||
+      !raw.startsWith('/') ||
+      raw.startsWith('//') ||
+      raw.startsWith('/\\')
+    ) {
+      return '/api/simulators';
+    }
+    try {
+      const resolved = new URL(raw, window.location.origin);
+      if (resolved.origin !== window.location.origin) {
+        return '/api/simulators';
+      }
+      return raw.replace(/\/+$/, '') || '/api/simulators';
+    } catch {
+      return '/api/simulators';
+    }
+  }
   const rawApiBase =
     (typeof window.__SIMULATOR_API_BASE__ === 'string' && window.__SIMULATOR_API_BASE__) ||
     queryParams.get('apiBase') ||
     '/api/simulators';
-  const apiBase = rawApiBase.startsWith('/') ? rawApiBase.replace(/\/+$/, '') : '/api/simulators';
+  const apiBase = resolveApiBase(rawApiBase);
   const isHttpTransport =
     queryParams.get('transport') === 'http' ||
     typeof window.__SIMULATOR_API_BASE__ === 'string' ||

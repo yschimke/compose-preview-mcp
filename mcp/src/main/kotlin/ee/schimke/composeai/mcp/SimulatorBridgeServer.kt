@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.PosixFilePermissions
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -34,6 +35,8 @@ internal class SimulatorBridgeServer(
   private val bridgeFile: File?,
 ) : AutoCloseable {
   private val token: String = randomToken()
+  private val tokenBytes: ByteArray = token.toByteArray(StandardCharsets.UTF_8)
+  private val bearerTokenBytes: ByteArray = "Bearer $token".toByteArray(StandardCharsets.UTF_8)
   private val server: HttpServer =
     HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
       executor = Executors.newCachedThreadPool { runnable ->
@@ -59,7 +62,11 @@ internal class SimulatorBridgeServer(
     val target = bridgeFile ?: return
     if (closed.get()) return
     runCatching {
-      target.parentFile?.mkdirs()
+      val targetPath = target.toPath().toAbsolutePath()
+      val parentPath = targetPath.parent
+      if (parentPath != null) {
+        Files.createDirectories(parentPath)
+      }
       val payload = buildJsonObject {
         put("pid", ProcessHandle.current().pid())
         put("port", port)
@@ -67,17 +74,30 @@ internal class SimulatorBridgeServer(
         putJsonArray("simulators") { mcp.activeSimulatorSummaries().forEach { add(it) } }
       }
         .toString()
-      val tmp = File(target.parentFile, "${target.name}.${ProcessHandle.current().pid()}.tmp")
-      tmp.writeText(payload, StandardCharsets.UTF_8)
-      runCatching {
-        Files.setPosixFilePermissions(tmp.toPath(), PosixFilePermissions.fromString("rw-------"))
+      val ownerOnly = PosixFilePermissions.fromString("rw-------")
+      val tmpPath =
+        try {
+          Files.createTempFile(
+            parentPath,
+            "${target.name}.",
+            ".tmp",
+            PosixFilePermissions.asFileAttribute(ownerOnly),
+          )
+        } catch (_: UnsupportedOperationException) {
+          Files.createTempFile(parentPath, "${target.name}.", ".tmp")
+        }
+      try {
+        Files.writeString(tmpPath, payload, StandardCharsets.UTF_8)
+        Files.move(
+          tmpPath,
+          targetPath,
+          StandardCopyOption.REPLACE_EXISTING,
+          StandardCopyOption.ATOMIC_MOVE,
+        )
+      } catch (e: Throwable) {
+        runCatching { Files.deleteIfExists(tmpPath) }
+        throw e
       }
-      Files.move(
-        tmp.toPath(),
-        target.toPath(),
-        StandardCopyOption.REPLACE_EXISTING,
-        StandardCopyOption.ATOMIC_MOVE,
-      )
     }
   }
 
@@ -217,9 +237,19 @@ internal class SimulatorBridgeServer(
 
   private fun isAuthorized(exchange: HttpExchange): Boolean {
     val header = exchange.requestHeaders.getFirst("X-Simulator-Token")
-    if (header == token) return true
+    if (
+      header != null &&
+        MessageDigest.isEqual(header.toByteArray(StandardCharsets.UTF_8), tokenBytes)
+    ) {
+      return true
+    }
     val auth = exchange.requestHeaders.getFirst("Authorization")
-    if (auth == "Bearer $token") return true
+    if (
+      auth != null &&
+        MessageDigest.isEqual(auth.toByteArray(StandardCharsets.UTF_8), bearerTokenBytes)
+    ) {
+      return true
+    }
     return false
   }
 

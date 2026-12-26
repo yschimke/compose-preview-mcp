@@ -1,13 +1,12 @@
 package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import kotlin.io.path.createTempDirectory
-import org.junit.Test
 
-class SourceTreeTest {
-  @Test
-  fun `a test source set created after the first walk is not watched`() {
+val SourceTreeTest by testSuite {
+  test("a test source set created after the first walk is not watched") {
     val module = createTempDirectory("cp-source-tree").toFile()
     File(module, "build.gradle.kts").writeText("")
     val src = File(module, "src")
@@ -29,16 +28,7 @@ class SourceTreeTest {
     assertThat(tree.refresh().changed).isEmpty()
   }
 
-  /** Writes [text] and moves the mtime, so a change shows on a coarse filesystem clock. */
-  private fun File.edit(text: String): File = apply {
-    parentFile.mkdirs()
-    val before = if (exists()) lastModified() else 0L
-    writeText(text)
-    setLastModified(maxOf(before, System.currentTimeMillis()) + 5_000)
-  }
-
-  @Test
-  fun `a module's published dirs replace the src convention and reach modules it misses`() {
+  test("a module's published dirs replace the src convention and reach modules it misses") {
     val root = createTempDirectory("cp-source-tree-published").toFile()
     // A Gradle module with a custom srcDir outside src/, and a stray src/ file it doesn't compile.
     val gradle = File(root, "app").apply { mkdirs() }
@@ -70,8 +60,7 @@ class SourceTreeTest {
       .containsExactly(custom.canonicalFile, target.canonicalFile, strings.canonicalFile)
   }
 
-  @Test
-  fun `a focused refresh checks only the focus and an unfocused one finds the rest`() {
+  test("a focused refresh checks only the focus and an unfocused one finds the rest") {
     val module = createTempDirectory("cp-source-tree-focus").toFile()
     File(module, "build.gradle.kts").writeText("")
     val focused = File(module, "src/main/kotlin/ui/Screen.kt").edit("fun screen() {}")
@@ -94,8 +83,7 @@ class SourceTreeTest {
   }
 
   /** #67: a launch descriptor written after the first walk is read by a later unfocused one. */
-  @Test
-  fun `a module published after the first walk is watched by a later refresh`() {
+  test("a module published after the first walk is watched by a later refresh") {
     val root = createTempDirectory("cp-source-tree-late").toFile()
     val target = File(root, "ui/Screen.kt").edit("fun screen() {}")
     val published = mutableListOf<SourceTree.DeclaredModule>()
@@ -120,8 +108,7 @@ class SourceTreeTest {
   }
 
   /** #67: every Bazel target of a workspace has the workspace root as its module directory. */
-  @Test
-  fun `targets that share a module directory are told apart by module path`() {
+  test("targets that share a module directory are told apart by module path") {
     val root = createTempDirectory("cp-source-tree-bazel").toFile()
     val a = File(root, "feature-a/A.kt").edit("fun a() {}")
     val b = File(root, "feature-b/B.kt").edit("fun b() {}")
@@ -147,8 +134,7 @@ class SourceTreeTest {
    * publishes narrower directories, so an edit to a source set the build no longer compiles is not
    * reported.
    */
-  @Test
-  fun `a module that publishes later stops watching the rest of its src`() {
+  test("a module that publishes later stops watching the rest of its src") {
     val root = createTempDirectory("cp-source-tree-narrowed").toFile()
     val app = File(root, "app").apply { mkdirs() }
     File(app, "build.gradle.kts").writeText("")
@@ -169,8 +155,7 @@ class SourceTreeTest {
   }
 
   /** #70 review: a published directory that is deleted still reports its files as deleted. */
-  @Test
-  fun `deleting a published directory reports its files`() {
+  test("deleting a published directory reports its files") {
     val root = createTempDirectory("cp-source-tree-deleted").toFile()
     val generated = File(root, "out/gen")
     val gen = File(generated, "Gen.kt").edit("fun gen() {}")
@@ -185,8 +170,7 @@ class SourceTreeTest {
   }
 
   /** #73: a published build file is watched, and its edit is reported like a source's. */
-  @Test
-  fun `a published build file is watched`() {
+  test("a published build file is watched") {
     val root = createTempDirectory("cp-source-tree-build-files").toFile()
     val screen = File(root, "ui/Screen.kt").edit("fun screen() {}")
     val build = File(root, "ui/BUILD.bazel").edit("")
@@ -217,8 +201,7 @@ class SourceTreeTest {
    * #73: a Bazel target has no `build/` to read a compile time from, so an edit made after
    * `prepare` and before the first walk was taken as already built. Its published outputs say.
    */
-  @Test
-  fun `an edit newer than a published output is reported on the first walk`() {
+  test("an edit newer than a published output is reported on the first walk") {
     val root = createTempDirectory("cp-source-tree-outputs").toFile()
     val built = File(root, "ui/Built.kt").edit("fun built() {}")
     val manifest = File(root, ".compose-preview/outputs/ui/previews.json").edit("{}")
@@ -247,8 +230,7 @@ class SourceTreeTest {
    * #73: two modules that publish one directory (two Bazel targets in a package, two compilations
    * sharing `commonMain`) both own its files, and each compiles them with its own.
    */
-  @Test
-  fun `a directory several modules publish belongs to each of them`() {
+  test("a directory several modules publish belongs to each of them") {
     val root = createTempDirectory("cp-source-tree-shared").toFile()
     val common = File(root, "src/commonMain/kotlin/Common.kt").edit("val common = 1")
     val jvm = File(root, "src/jvmMain/kotlin/Jvm.kt").edit("val jvm = common")
@@ -279,8 +261,7 @@ class SourceTreeTest {
   }
 
   /** #74 review: one module's later build must not hide another module's unbuilt edit. */
-  @Test
-  fun `each source is compared with its own module's output`() {
+  test("each source is compared with its own module's output") {
     val root = createTempDirectory("cp-source-tree-own-outputs").toFile()
     val a = File(root, "a/A.kt").edit("fun a() {}")
     val b = File(root, "b/B.kt").edit("fun b() {}")
@@ -317,8 +298,7 @@ class SourceTreeTest {
    * #76: discovery writes the preview manifest, and a compile or IDE build since leaves it behind
    * the module's classes. A source older than those classes is built, however old the manifest.
    */
-  @Test
-  fun `a module's class outputs count as built even when its manifest is older`() {
+  test("a module's class outputs count as built even when its manifest is older") {
     val root = createTempDirectory("cp-source-tree-classes").toFile()
     val app = File(root, "app")
     val source = File(app, "src/main/kotlin/Main.kt").edit("fun main() {}")
@@ -347,8 +327,7 @@ class SourceTreeTest {
    * #77 review: only the compilation the daemon loads says a source was built. A release build
    * newer than a debug-only edit does not.
    */
-  @Test
-  fun `another variant's newer classes do not make an edit look built`() {
+  test("another variant's newer classes do not make an edit look built") {
     val root = createTempDirectory("cp-source-tree-variants").toFile()
     val app = File(root, "app")
     val debugOnly = File(app, "src/debug/kotlin/Debug.kt").edit("fun debug() {}")
@@ -377,8 +356,7 @@ class SourceTreeTest {
    * #80: the root module's directory holds every subproject's, so a subproject built after an edit
    * to the root module used to make that edit look built.
    */
-  @Test
-  fun `a nested module's classes do not count for the module around it`() {
+  test("a nested module's classes do not count for the module around it") {
     val root = createTempDirectory("cp-source-tree-nested").toFile()
     val rootSource = File(root, "src/main/kotlin/App.kt").edit("fun app() {}")
     val rootClasses = File(root, "build/tmp/kotlin-classes/debug/AppKt.class").edit("")
@@ -416,8 +394,7 @@ class SourceTreeTest {
    * #80: a Bazel target's class dirs are its whole transitive runtime classpath, so a dependency
    * built after an edit used to make it look built. Its manifest, which `prepare` rewrites, says.
    */
-  @Test
-  fun `a Bazel target's dependency jars do not count as its build`() {
+  test("a Bazel target's dependency jars do not count as its build") {
     val root = createTempDirectory("cp-source-tree-bazel-deps").toFile()
     val screen = File(root, "a/ScreenA.kt").edit("fun a() {}")
     val manifest = File(root, ".compose-preview/outputs/a/previews.json").edit("{}")
@@ -447,8 +424,9 @@ class SourceTreeTest {
    * `daemon-launch.json` older than a build-file edit. Build-file freshness must compare against
    * the descriptor's own mtime, not class outputs.
    */
-  @Test
-  fun `a build file newer than the launch descriptor is reported even when class outputs are newer`() {
+  test(
+    "a build file newer than the launch descriptor is reported even when class outputs are newer",
+  ) {
     val root = createTempDirectory("cp-source-tree-stale-descriptor").toFile()
     val app = File(root, "app")
     val source = File(app, "src/main/kotlin/Main.kt").edit("fun main() {}")
@@ -479,8 +457,9 @@ class SourceTreeTest {
       .containsExactly(buildFile.canonicalFile)
   }
 
-  @Test
-  fun `a build file older than the launch descriptor is not reported even when class outputs are older`() {
+  test(
+    "a build file older than the launch descriptor is not reported even when class outputs are older",
+  ) {
     val root = createTempDirectory("cp-source-tree-fresh-descriptor").toFile()
     val app = File(root, "app")
     val source = File(app, "src/main/kotlin/Main.kt").edit("fun main() {}")
@@ -510,8 +489,7 @@ class SourceTreeTest {
     assertThat(tree.refresh().changed).isEmpty()
   }
 
-  @Test
-  fun `kotlin convention plugin build files are excluded from a module's kotlinSourcesOf`() {
+  test("kotlin convention plugin build files are excluded from a module's kotlinSourcesOf") {
     val root = createTempDirectory("cp-source-tree-convention-kt").toFile()
     val app = File(root, "app")
     val source = File(app, "src/main/kotlin/Main.kt").edit("fun main() {}")
@@ -535,4 +513,12 @@ class SourceTreeTest {
     assertThat(tree.kotlinSourcesOf(":app")!!.map { it.canonicalFile })
       .containsExactly(source.canonicalFile)
   }
+}
+
+/** Writes [text] and moves the mtime, so a change shows on a coarse filesystem clock. */
+private fun File.edit(text: String): File = apply {
+  parentFile.mkdirs()
+  val before = if (exists()) lastModified() else 0L
+  writeText(text)
+  setLastModified(maxOf(before, System.currentTimeMillis()) + 5_000)
 }

@@ -18,6 +18,17 @@ own repository, and what it may depend on, is [`docs/design/MCP_REPOSITORY.md`](
 - Branch names use `agent/...`.
 - Commit subjects and PR titles use Conventional Commits; PRs are squash-merged and release-please
   reads the title.
+- Write tests with TestBalloon: `val FooTest by testSuite { test("what it does") { … } }`, asserting
+  with Truth.
+  - Loop around `test`, not inside one, so each case is a test with its own name.
+  - What a test changes goes in a fixture, new for each test:
+    `testFixture { object { … } }.closeWith { … }.asContextForEach { … }`. A file-level value is set
+    up while tests are discovered, where a failure stops the whole module: read files `by lazy`.
+  - Tests run concurrently and in real time (`McpTestSession` in `TestSupport.kt`). A suite that
+    changes something the JVM shares, such as `System.err`, takes
+    `compartment = { TestCompartment.Sequential }`.
+  - Switch a test off with `testConfig = TestConfig.disable()`, not a Gradle `exclude`.
+  - Filters need a trailing wildcard: `--tests '*FooTest*'`.
 - Run `./gradlew ktfmtFormat` before committing Kotlin; CI runs `ktfmtCheckAll`.
 - **Never edit `mcp-app/compose-preview-viewer.html` or `mcp-app/preview-library.html`.** They are
   compose-preview-server's, copied byte for byte with `scripts/update-server-assets.py <tag>`, and

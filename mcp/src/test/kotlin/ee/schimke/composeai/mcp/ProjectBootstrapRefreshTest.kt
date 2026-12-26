@@ -1,53 +1,13 @@
 package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.protocol.DaemonLaunchDescriptor
 import java.io.File
 import kotlin.io.path.createTempDirectory
-import org.junit.Test
 
-class ProjectBootstrapRefreshTest {
-
-  private fun gradleRoot(prefix: String): File =
-    createTempDirectory(prefix).toFile().apply {
-      File(this, "settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
-      File(this, "gradlew").apply {
-        writeText("#!/bin/sh\n")
-        setExecutable(true)
-      }
-    }
-
-  private fun descriptor(
-    moduleDir: File,
-    modulePath: String = ":app",
-    buildFiles: List<File> = emptyList(),
-  ): DaemonLaunchDescriptor {
-    val buildFilesJson = buildFiles.joinToString(",") { "\"${it.absolutePath}\"" }
-    return DaemonLaunchDescriptor.parse(
-      """
-      {
-        "schemaVersion": 2,
-        "modulePath": "$modulePath",
-        "variant": "debug",
-        "enabled": true,
-        "mainClass": "ee.schimke.composeai.daemon.DaemonMain",
-        "classpath": [],
-        "jvmArgs": ["-Xmx1024m"],
-        "systemProperties": {},
-        "workingDirectory": "${moduleDir.absolutePath}",
-        "manifestPath": "${File(moduleDir, "build/compose-previews/previews.json").absolutePath}",
-        "sourceWatch": {
-          "sourceDirs": ["${File(moduleDir, "src/main/kotlin").absolutePath}"],
-          "buildFiles": [$buildFilesJson]
-        }
-      }
-      """
-        .trimIndent(),
-    )
-  }
-
-  @Test
-  fun `a stale descriptor is rewritten by the module's daemon-start task alone`() {
+val ProjectBootstrapRefreshTest by testSuite {
+  test("a stale descriptor is rewritten by the module's daemon-start task alone") {
     val root = createTempDirectory("cp-refresh").toFile()
     File(root, "gradlew").apply {
       writeText("#!/bin/sh\n")
@@ -70,8 +30,7 @@ class ProjectBootstrapRefreshTest {
     assertThat(ran.single()).doesNotContain("composePreviewDiscover")
   }
 
-  @Test
-  fun `a build without a wrapper is left alone`() {
+  test("a build without a wrapper is left alone") {
     val root = createTempDirectory("cp-refresh-nowrapper").toFile()
     val bootstrap = ProjectBootstrap(runner = { _, _, _, _ -> error("must not run Gradle") })
     assertThat(bootstrap.refreshDescriptor(root, ":app")).isNull()
@@ -79,8 +38,9 @@ class ProjectBootstrapRefreshTest {
       .isInstanceOf(DescriptorRefreshOutcome.Unavailable::class.java)
   }
 
-  @Test
-  fun `refreshIfStale runs composePreviewDaemonStart when descriptor is older than buildFile even with newer classes`() {
+  test(
+    "refreshIfStale runs composePreviewDaemonStart when descriptor is older than buildFile even with newer classes",
+  ) {
     val root = gradleRoot("cp-refresh-stale-build")
     val app = File(root, "app").apply { mkdirs() }
     val buildFile = File(app, "build.gradle.kts").apply { writeText("plugins {}\n") }
@@ -122,8 +82,7 @@ class ProjectBootstrapRefreshTest {
     assertThat(ran.single()).contains(":app:composePreviewDaemonStart")
   }
 
-  @Test
-  fun `refreshIfStale skips Gradle when descriptor is newer than all watched build files`() {
+  test("refreshIfStale skips Gradle when descriptor is newer than all watched build files") {
     val root = gradleRoot("cp-refresh-fresh")
     val app = File(root, "app").apply { mkdirs() }
     val buildFile = File(app, "build.gradle.kts").apply { writeText("plugins {}\n") }
@@ -149,8 +108,7 @@ class ProjectBootstrapRefreshTest {
     assertThat(outcome).isNull()
   }
 
-  @Test
-  fun `refreshIfStale detects convention plugin edits in included build-logic and buildSrc`() {
+  test("refreshIfStale detects convention plugin edits in included build-logic and buildSrc") {
     val root = gradleRoot("cp-refresh-build-logic")
     File(root, "settings.gradle.kts")
       .writeText("pluginManagement { includeBuild(\"build-logic\") }\n")
@@ -196,8 +154,7 @@ class ProjectBootstrapRefreshTest {
     assertThat(ran.single()).contains(":app:composePreviewDaemonStart")
   }
 
-  @Test
-  fun `refreshDescriptorOutcome surfaces Gradle failures cleanly`() {
+  test("refreshDescriptorOutcome surfaces Gradle failures cleanly") {
     val root = gradleRoot("cp-refresh-fail")
     val home = createTempDirectory("cp-refresh-home").toFile()
     val bootstrap =
@@ -218,4 +175,42 @@ class ProjectBootstrapRefreshTest {
     assertThat((outcome as DescriptorRefreshOutcome.Failed).reason)
       .contains("SDK location not found")
   }
+}
+
+private fun gradleRoot(prefix: String): File =
+  createTempDirectory(prefix).toFile().apply {
+    File(this, "settings.gradle.kts").writeText("rootProject.name = \"sample\"\n")
+    File(this, "gradlew").apply {
+      writeText("#!/bin/sh\n")
+      setExecutable(true)
+    }
+  }
+
+private fun descriptor(
+  moduleDir: File,
+  modulePath: String = ":app",
+  buildFiles: List<File> = emptyList(),
+): DaemonLaunchDescriptor {
+  val buildFilesJson = buildFiles.joinToString(",") { "\"${it.absolutePath}\"" }
+  return DaemonLaunchDescriptor.parse(
+    """
+      {
+        "schemaVersion": 2,
+        "modulePath": "$modulePath",
+        "variant": "debug",
+        "enabled": true,
+        "mainClass": "ee.schimke.composeai.daemon.DaemonMain",
+        "classpath": [],
+        "jvmArgs": ["-Xmx1024m"],
+        "systemProperties": {},
+        "workingDirectory": "${moduleDir.absolutePath}",
+        "manifestPath": "${File(moduleDir, "build/compose-previews/previews.json").absolutePath}",
+        "sourceWatch": {
+          "sourceDirs": ["${File(moduleDir, "src/main/kotlin").absolutePath}"],
+          "buildFiles": [$buildFilesJson]
+        }
+      }
+      """
+      .trimIndent(),
+  )
 }

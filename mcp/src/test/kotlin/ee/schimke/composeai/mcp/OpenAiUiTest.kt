@@ -1,23 +1,19 @@
 package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.mcp.protocol.ToolDef
 import java.util.Base64
-import kotlinx.coroutines.runBlocking
+import kotlin.test.assertFailsWith
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import org.junit.Assert.assertThrows
-import org.junit.Test
 
-class OpenAiUiTest {
-  private fun parse(text: String): JsonObject = Json.parseToJsonElement(text) as JsonObject
-
-  @Test
-  fun `appToolMeta keeps the portable MCP Apps keys and adds entrypoints`() {
+val OpenAiUiTest by testSuite {
+  test("appToolMeta keeps the portable MCP Apps keys and adds entrypoints") {
     val meta =
       OpenAiUi.appToolMeta(
         resourceUri = "ui://compose-preview/viewer",
@@ -47,8 +43,7 @@ class OpenAiUiTest {
       )
   }
 
-  @Test
-  fun `withEntrypoints merges into existing meta without touching other openai-ui fields`() {
+  test("withEntrypoints merges into existing meta without touching other openai-ui fields") {
     val existing = parse("""{"ui": {"resourceUri": "ui://x"}, "openai/ui": {"keep": true}}""")
     val merged = OpenAiUi.withEntrypoints(existing, listOf(OpenAiEntrypoint.Thread))
     assertThat(merged)
@@ -61,18 +56,16 @@ class OpenAiUiTest {
     assertThat(OpenAiUi.withEntrypoints(existing, emptyList())).isEqualTo(existing)
   }
 
-  @Test
-  fun `duplicate entrypoint types and malformed extensions are refused`() {
-    assertThrows(IllegalArgumentException::class.java) {
+  test("duplicate entrypoint types and malformed extensions are refused") {
+    assertFailsWith<IllegalArgumentException> {
       OpenAiUi.withEntrypoints(null, listOf(OpenAiEntrypoint.Global, OpenAiEntrypoint.Global))
     }
-    assertThrows(IllegalArgumentException::class.java) { OpenAiEntrypoint.File(listOf(".rc")) }
-    assertThrows(IllegalArgumentException::class.java) { OpenAiEntrypoint.File(listOf(".")) }
-    assertThrows(IllegalArgumentException::class.java) { OpenAiEntrypoint.File(emptyList()) }
+    assertFailsWith<IllegalArgumentException> { OpenAiEntrypoint.File(listOf(".rc")) }
+    assertFailsWith<IllegalArgumentException> { OpenAiEntrypoint.File(listOf(".")) }
+    assertFailsWith<IllegalArgumentException> { OpenAiEntrypoint.File(emptyList()) }
   }
 
-  @Test
-  fun `display modes merge into resource meta and validate the preference`() {
+  test("display modes merge into resource meta and validate the preference") {
     val meta =
       OpenAiUi.withDisplayModes(
         parse("""{"ui": {"prefersBorder": true}}"""),
@@ -88,7 +81,7 @@ class OpenAiUiTest {
       )
     assertThat(OpenAiUi.withDisplayModes(null))
       .isEqualTo(parse("""{"openai/ui": {"availableDisplayModes": ["inline", "fullscreen"]}}"""))
-    assertThrows(IllegalArgumentException::class.java) {
+    assertFailsWith<IllegalArgumentException> {
       OpenAiUi.withDisplayModes(
         null,
         available = listOf(OpenAiUi.DisplayMode.INLINE),
@@ -97,8 +90,7 @@ class OpenAiUiTest {
     }
   }
 
-  @Test
-  fun `mention search meta marks the extension and forces app visibility`() {
+  test("mention search meta marks the extension and forces app visibility") {
     assertThat(OpenAiUi.mentionSearchToolMeta())
       .isEqualTo(
         parse("""{"ui": {"visibility": ["app"]}, "openai/extensions": {"mentions/search": {}}}"""),
@@ -114,8 +106,7 @@ class OpenAiUiTest {
       )
   }
 
-  @Test
-  fun `svg icon is a base64 data uri of a currentColor 20x20 svg`() {
+  test("svg icon is a base64 data uri of a currentColor 20x20 svg") {
     val icon = OpenAiUi.svgIcon()
     assertThat(icon.mimeType).isEqualTo("image/svg+xml")
     assertThat(icon.src).startsWith("data:image/svg+xml;base64,")
@@ -126,8 +117,7 @@ class OpenAiUiTest {
     assertThat(svg).contains("stroke-width=\"1.33\"")
   }
 
-  @Test
-  fun `entrypointTool adds title icon and entrypoints and maps onto the SDK tool`() {
+  test("entrypointTool adds title icon and entrypoints and maps onto the SDK tool") {
     val tool =
       ToolDef(
         name = "probe_global",
@@ -143,13 +133,12 @@ class OpenAiUiTest {
     assertThat(sdk.icons!!.single().mimeType).isEqualTo("image/svg+xml")
     assertThat(sdk.meta!!["openai/ui"])
       .isEqualTo(parse("""{"entrypoints": [{"type": "global"}]}"""))
-    assertThrows(IllegalArgumentException::class.java) {
+    assertFailsWith<IllegalArgumentException> {
       OpenAiUi.entrypointTool(tool.copy(meta = null), listOf(OpenAiEntrypoint.Global))
     }
   }
 
-  @Test
-  fun `file input schema requires file name and resourceUri`() {
+  test("file input schema requires file name and resourceUri") {
     assertThat(OpenAiUi.FILE_INPUT_SCHEMA)
       .isEqualTo(
         parse(
@@ -166,17 +155,16 @@ class OpenAiUiTest {
       )
   }
 
-  @Test
-  fun `resource path is read from the request meta in the coroutine context`() {
+  test("resource path is read from the request meta in the coroutine context") {
     val meta = parse("""{"openai/resource": {"path": "/work/a.rc"}, "progressToken": 1}""")
     assertThat(OpenAiUi.resourcePath(meta)).isEqualTo("/work/a.rc")
     assertThat(OpenAiUi.resourcePath(parse("""{"openai/resource": {"path": " "}}"""))).isNull()
     assertThat(OpenAiUi.resourcePath(null)).isNull()
-    runBlocking {
-      assertThat(OpenAiUi.currentResourcePath()).isNull()
-      withContext(OpenAiRequestMeta(meta)) {
-        assertThat(OpenAiUi.currentResourcePath()).isEqualTo("/work/a.rc")
-      }
+    assertThat(OpenAiUi.currentResourcePath()).isNull()
+    withContext(OpenAiRequestMeta(meta)) {
+      assertThat(OpenAiUi.currentResourcePath()).isEqualTo("/work/a.rc")
     }
   }
 }
+
+private fun parse(text: String): JsonObject = Json.parseToJsonElement(text) as JsonObject

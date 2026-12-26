@@ -1,22 +1,21 @@
 package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import kotlin.io.path.createTempDirectory
-import org.junit.Test
 
-class WorkspaceStoreTest {
-  @Test
-  fun `malformed cached entries do not stop valid workspaces from loading`() {
-    val root = createTempDirectory("cp-workspace-malformed").toFile()
-    val storeFile = File(root, "workspaces.json")
-    for (bad in
-      listOf(
-        """{"id":{},"path":"/bad"}""",
-        """{"id":"bad","path":[]}""",
-        """{"id":"other","path":"/other","lastUsed":{}}""",
-        """{"id":"another","path":"/another","name":[]}""",
-      )) {
+val WorkspaceStoreTest by testSuite {
+  for (bad in
+    listOf(
+      """{"id":{},"path":"/bad"}""",
+      """{"id":"bad","path":[]}""",
+      """{"id":"other","path":"/other","lastUsed":{}}""",
+      """{"id":"another","path":"/another","name":[]}""",
+    )) {
+    test("the malformed cached entry $bad does not stop a valid workspace from loading") {
+      val root = createTempDirectory("cp-workspace-malformed").toFile()
+      val storeFile = File(root, "workspaces.json")
       storeFile.writeText("""{"workspaces":[$bad,{"id":"valid","path":"/valid","lastUsed":1}]}""")
       val store = WorkspaceStore(storeFile)
       assertThat(store.get("valid")?.path).isEqualTo("/valid")
@@ -24,8 +23,7 @@ class WorkspaceStoreTest {
     }
   }
 
-  @Test
-  fun `a sibling process's save does not bring back an id another process forgot`() {
+  test("a sibling process's save does not bring back an id another process forgot") {
     val root = createTempDirectory("cp-workspace-store").toFile()
     val storeFile = File(root, "workspaces.json")
     val first = WorkspaceStore(storeFile)

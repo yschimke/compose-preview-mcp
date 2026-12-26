@@ -1,17 +1,17 @@
 package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.util.concurrent.TimeUnit
 import kotlin.io.path.createTempDirectory
-import org.junit.Test
 
-class TempFileSweepTest {
-
-  @Test
-  fun `mcp render cache dirs are deleted only when their owning pid is dead or legacy age elapsed`() {
+val TempFileSweepTest by testSuite {
+  test(
+    "mcp render cache dirs are deleted only when their owning pid is dead or legacy age elapsed",
+  ) {
     val tmp = createTempDirectory("cp-sweep-mcp").toFile()
     val now = System.currentTimeMillis()
 
@@ -53,8 +53,7 @@ class TempFileSweepTest {
     assertThat(recentLegacyDir.exists()).isTrue()
   }
 
-  @Test
-  fun `argfiles are deleted only when past grace period and unreferenced by live processes`() {
+  test("argfiles are deleted only when past grace period and unreferenced by live processes") {
     val tmp = createTempDirectory("cp-sweep-args").toFile()
     val now = System.currentTimeMillis()
     val pastGrace = now - TimeUnit.MINUTES.toMillis(5)
@@ -101,8 +100,7 @@ class TempFileSweepTest {
     assertThat(unrelated.exists()).isTrue()
   }
 
-  @Test
-  fun `argfiles fall back to legacy max age when process command lines are unavailable`() {
+  test("argfiles fall back to legacy max age when process command lines are unavailable") {
     val tmp = createTempDirectory("cp-sweep-no-ps").toFile()
     val now = System.currentTimeMillis()
 
@@ -129,8 +127,7 @@ class TempFileSweepTest {
     assertThat(ancient.exists()).isFalse()
   }
 
-  @Test
-  fun `roborazzi dirs wait for no live daemon or legacy max age`() {
+  test("roborazzi dirs wait for no live daemon or legacy max age") {
     val tmp = createTempDirectory("cp-sweep-roborazzi").toFile()
     val now = System.currentTimeMillis()
 
@@ -168,8 +165,7 @@ class TempFileSweepTest {
     assertThat(recentDir.exists()).isFalse()
   }
 
-  @Test
-  fun `symbolic links in tmpdir are never deleted`() {
+  test("symbolic links in tmpdir are never deleted") {
     val tmp = createTempDirectory("cp-sweep-symlink").toFile()
     val outside = createTempDirectory("cp-sweep-outside").toFile()
     val secret = File(outside, "keep.txt").apply { writeText("important") }
@@ -187,8 +183,7 @@ class TempFileSweepTest {
     assertThat(secret.exists()).isTrue()
   }
 
-  @Test
-  fun `nested symbolic links inside stale directories are unlinked without touching targets`() {
+  test("nested symbolic links inside stale directories are unlinked without touching targets") {
     val tmp = createTempDirectory("cp-sweep-nested-symlink").toFile()
     val outsideCache = createTempDirectory("cp-sweep-outside-cache").toFile()
     val outsideRoborazzi = createTempDirectory("cp-sweep-outside-roborazzi").toFile()

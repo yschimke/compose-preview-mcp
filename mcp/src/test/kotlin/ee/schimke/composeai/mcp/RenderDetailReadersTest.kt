@@ -1,23 +1,15 @@
 package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Test
 
-class RenderDetailReadersTest {
-  private fun layoutBoxes(payload: String) =
-    RenderDetailReaders.layout("layout/inspector", Json.parseToJsonElement(payload)).boxes.map {
-      it.jsonObject
-    }
-
-  private fun JsonObject.props() = this["props"]?.jsonArray?.map { it.jsonPrimitive.content }
-
-  @Test
-  fun `layout boxes carry the properties the legend lists`() {
+val RenderDetailReadersTest by testSuite {
+  test("layout boxes carry the properties the legend lists") {
     val boxes =
       layoutBoxes(
         """
@@ -43,8 +35,7 @@ class RenderDetailReadersTest {
     assertThat(boxes[1]["depth"]?.jsonPrimitive?.content).isEqualTo("1")
   }
 
-  @Test
-  fun `a semantics node without size or tokens still gets its bounds size`() {
+  test("a semantics node without size or tokens still gets its bounds size") {
     val layout =
       RenderDetailReaders.layout(
         "compose/semantics",
@@ -57,3 +48,10 @@ class RenderDetailReadersTest {
     assertThat(box["source"]).isNull()
   }
 }
+
+private fun layoutBoxes(payload: String) =
+  RenderDetailReaders.layout("layout/inspector", Json.parseToJsonElement(payload)).boxes.map {
+    it.jsonObject
+  }
+
+private fun JsonObject.props() = this["props"]?.jsonArray?.map { it.jsonPrimitive.content }

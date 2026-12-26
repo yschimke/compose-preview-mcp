@@ -1,6 +1,7 @@
 package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.daemon.JsonRpcServer
 import ee.schimke.composeai.daemon.RenderArtifact
 import ee.schimke.composeai.daemon.RenderHost
@@ -28,11 +29,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import org.junit.After
-import org.junit.Before
-import org.junit.Rule
-import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /**
  * MCP integration coverage for issue #470: capability fields must flow from a real [JsonRpcServer]
@@ -43,125 +39,125 @@ import org.junit.rules.TemporaryFolder
  * initialize projection that maps [RenderHost.supportedOverrides], known devices, and backend kind
  * into the wire shape.
  */
-class DaemonMcpLiveCapabilityTest {
+val DaemonMcpLiveCapabilityTest by testSuite {
+  testFixture {
+    object {
+      val tmp = TempFolder()
+      val supervisor: DaemonSupervisor
+      val factory: JsonRpcDaemonClientFactory
+      val server: DaemonMcpServer
+      val session: McpSession
+      val client: McpTestClient
+      val json = Json { ignoreUnknownKeys = true }
 
-  @get:Rule val tmp = TemporaryFolder()
+      init {
+        val pngFile = tmp.newFile("live-capability.png")
+        pngFile.writeBytes(ONE_PIXEL_PNG)
+        factory = JsonRpcDaemonClientFactory(pngFile)
+        supervisor =
+          DaemonSupervisor(
+            descriptorProvider = FakeDescriptorProvider(),
+            clientFactory = factory,
+            replicasPerDaemon = 0,
+          )
+        server = DaemonMcpServer(supervisor, renderTimeoutMs = 10_000)
 
-  private lateinit var supervisor: DaemonSupervisor
-  private lateinit var factory: JsonRpcDaemonClientFactory
-  private lateinit var server: DaemonMcpServer
-  private lateinit var session: McpSession
-  private lateinit var client: McpTestClient
-
-  private val json = Json { ignoreUnknownKeys = true }
-
-  @Before
-  fun setUp() {
-    val pngFile = tmp.newFile("live-capability.png")
-    pngFile.writeBytes(ONE_PIXEL_PNG)
-    factory = JsonRpcDaemonClientFactory(pngFile)
-    supervisor =
-      DaemonSupervisor(
-        descriptorProvider = FakeDescriptorProvider(),
-        clientFactory = factory,
-        replicasPerDaemon = 0,
-      )
-    server = DaemonMcpServer(supervisor, renderTimeoutMs = 10_000)
-
-    val (clientToServer, serverFromClient) = pipedPair()
-    val (serverToClient, clientFromServer) = pipedPair()
-    session = server.newSession(input = serverFromClient, output = serverToClient)
-    session.start()
-    client = McpTestClient(input = clientFromServer, output = clientToServer)
-  }
-
-  @After
-  fun tearDown() {
-    runCatching { client.close() }
-    runCatching { session.close() }
-    runCatching { supervisor.shutdown() }
-  }
-
-  @Test
-  fun `mcp tool behavior uses capabilities advertised by live json rpc daemon`() {
-    client.initialize()
-    val projectDir = tmp.newFolder("workspace")
-    val workspaceId = registerWorkspace(projectDir, "demo")
-    val daemon = supervisor.daemonFor(workspaceId, ":module")
-    val host = factory.hosts.single()
-
-    assertThat(daemon.backendKind).isEqualTo(BackendKind.DESKTOP)
-    assertThat(daemon.supportedOverrides)
-      .containsExactly("widthPx", "heightPx", "density", "device")
-    assertThat(daemon.knownDeviceIds).isNotEmpty()
-
-    val listDevicesPayload =
-      json.parseToJsonElement(client.callTool("list_devices").firstTextContent())
-    val listedDeviceIds =
-      listDevicesPayload.jsonObject["devices"]!!.jsonArray.map {
-        it.jsonObject["id"]!!.jsonPrimitive.content
+        val (clientToServer, serverFromClient) = pipedPair()
+        val (serverToClient, clientFromServer) = pipedPair()
+        session = server.newSession(input = serverFromClient, output = serverToClient)
+        session.start()
+        client = McpTestClient(input = clientFromServer, output = clientToServer)
       }
-    assertThat(listedDeviceIds).containsExactlyElementsIn(daemon.knownDeviceIds.sorted()).inOrder()
 
-    val uri = PreviewUri(workspaceId, ":module", "com.example.Red").toUri()
-    val rejected =
-      client.callTool(
-        "render_preview",
-        buildJsonObject {
-          put("uri", uri)
-          putJsonObject("overrides") { put("orientation", "landscape") }
-        },
-      )
-    assertThat(rejected.isError()).isTrue()
-    assertThat(rejected.firstTextContent()).contains("does not apply 'orientation'")
-    assertThat(host.renderRequests).isEmpty()
+      fun registerWorkspace(projectDir: File, rootName: String): WorkspaceId {
+        val resp =
+          client.callTool(
+            "register_project",
+            buildJsonObject {
+              put("path", projectDir.absolutePath)
+              put("rootProjectName", rootName)
+            },
+          )
+        val payload = json.parseToJsonElement(resp.firstTextContent()).jsonObject
+        client.expectNotification("notifications/resources/list_changed", 2_000)
+        return WorkspaceId(payload["workspaceId"]!!.jsonPrimitive.content)
+      }
 
-    val rendered =
-      client.callTool(
-        "render_preview",
-        buildJsonObject {
-          put("uri", uri)
-          put("observe", "png")
-          putJsonObject("overrides") { put("widthPx", 123) }
-        },
-        timeoutMs = 10_000,
-      )
-    assertThat(rendered.isError()).isFalse()
-    val (imageBase64, mimeType) = rendered.firstImageContent()
-    assertThat(mimeType).isEqualTo("image/png")
-    assertThat(Base64.getDecoder().decode(imageBase64)).isEqualTo(ONE_PIXEL_PNG)
-    val acceptedRequest = host.renderRequests.poll(2, TimeUnit.SECONDS)
-    assertThat(acceptedRequest).isNotNull()
+      fun pipedPair(): Pair<OutputStream, InputStream> {
+        val out = PipedOutputStream()
+        val input = PipedInputStream(out, BUFFER)
+        return out to input
+      }
+    }
   }
+    .closeWith {
+      runCatching { client.close() }
+      runCatching { session.close() }
+      runCatching { supervisor.shutdown() }
 
-  private fun registerWorkspace(projectDir: File, rootName: String): WorkspaceId {
-    val resp =
-      client.callTool(
-        "register_project",
-        buildJsonObject {
-          put("path", projectDir.absolutePath)
-          put("rootProjectName", rootName)
-        },
-      )
-    val payload = json.parseToJsonElement(resp.firstTextContent()).jsonObject
-    client.expectNotification("notifications/resources/list_changed", 2_000)
-    return WorkspaceId(payload["workspaceId"]!!.jsonPrimitive.content)
-  }
+      tmp.close()
+    }
+    .asContextForEach {
+      test("mcp tool behavior uses capabilities advertised by live json rpc daemon") {
+        client.initialize()
+        val projectDir = tmp.newFolder("workspace")
+        val workspaceId = registerWorkspace(projectDir, "demo")
+        val daemon = supervisor.daemonFor(workspaceId, ":module")
+        val host = factory.hosts.single()
 
-  private fun pipedPair(): Pair<OutputStream, InputStream> {
-    val out = PipedOutputStream()
-    val input = PipedInputStream(out, BUFFER)
-    return out to input
-  }
+        assertThat(daemon.backendKind).isEqualTo(BackendKind.DESKTOP)
+        assertThat(daemon.supportedOverrides)
+          .containsExactly("widthPx", "heightPx", "density", "device")
+        assertThat(daemon.knownDeviceIds).isNotEmpty()
 
-  private companion object {
-    val ONE_PIXEL_PNG: ByteArray =
-      Base64.getDecoder()
-        .decode(
-          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lxBk3QAAAABJRU5ErkJggg==",
-        )
-  }
+        val listDevicesPayload =
+          json.parseToJsonElement(client.callTool("list_devices").firstTextContent())
+        val listedDeviceIds =
+          listDevicesPayload.jsonObject["devices"]!!.jsonArray.map {
+            it.jsonObject["id"]!!.jsonPrimitive.content
+          }
+        assertThat(listedDeviceIds)
+          .containsExactlyElementsIn(daemon.knownDeviceIds.sorted())
+          .inOrder()
+
+        val uri = PreviewUri(workspaceId, ":module", "com.example.Red").toUri()
+        val rejected =
+          client.callTool(
+            "render_preview",
+            buildJsonObject {
+              put("uri", uri)
+              putJsonObject("overrides") { put("orientation", "landscape") }
+            },
+          )
+        assertThat(rejected.isError()).isTrue()
+        assertThat(rejected.firstTextContent()).contains("does not apply 'orientation'")
+        assertThat(host.renderRequests).isEmpty()
+
+        val rendered =
+          client.callTool(
+            "render_preview",
+            buildJsonObject {
+              put("uri", uri)
+              put("observe", "png")
+              putJsonObject("overrides") { put("widthPx", 123) }
+            },
+            timeoutMs = 10_000,
+          )
+        assertThat(rendered.isError()).isFalse()
+        val (imageBase64, mimeType) = rendered.firstImageContent()
+        assertThat(mimeType).isEqualTo("image/png")
+        assertThat(Base64.getDecoder().decode(imageBase64)).isEqualTo(ONE_PIXEL_PNG)
+        val acceptedRequest = host.renderRequests.poll(2, TimeUnit.SECONDS)
+        assertThat(acceptedRequest).isNotNull()
+      }
+    }
 }
+
+private val ONE_PIXEL_PNG: ByteArray =
+  Base64.getDecoder()
+    .decode(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/lxBk3QAAAABJRU5ErkJggg==",
+    )
 
 private class JsonRpcDaemonClientFactory(private val pngFile: File) : DaemonClientFactory {
   val hosts = java.util.concurrent.CopyOnWriteArrayList<CapabilityRenderHost>()

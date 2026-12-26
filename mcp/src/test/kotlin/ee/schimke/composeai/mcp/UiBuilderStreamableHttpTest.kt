@@ -2,6 +2,7 @@ package ee.schimke.composeai.mcp
 
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import de.infix.testBalloon.framework.core.testSuite
 import ee.schimke.composeai.agentgrants.AgentGrantProtocol
 import ee.schimke.composeai.uibuilder.protocol.CatalogsResponseV1
 import ee.schimke.composeai.uibuilder.protocol.ExportFormatV1
@@ -22,155 +23,158 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import org.junit.Test
 
-class UiBuilderStreamableHttpTest {
-  @Test
-  fun `streamable HTTP authenticates and binds a grant to the MCP session`() = testApplication {
-    val upstreamRequests = mutableListOf<HttpRequestEnvelopeV1>()
-    val adapter =
-      UiBuilderMcpAdapter(
-        UiBuilderDesignApiClient(
-          actorId = "agent:${AgentGrantProtocol.fingerprintOf(TOKEN_A)}",
-          transport =
-            UiBuilderHttpTransport { body ->
-              val request = json.decodeFromString(HttpRequestEnvelopeV1.serializer(), body)
-              upstreamRequests += request
-              UiBuilderHttpResponse(
-                status = 200,
-                body =
-                  json.encodeToString(
-                    HttpResponseEnvelopeV1(
-                      requestId = request.requestId,
-                      response = CatalogsResponseV1(emptyList()),
+val UiBuilderStreamableHttpTest by testSuite {
+  test("streamable HTTP authenticates and binds a grant to the MCP session") {
+    testApplication {
+      val upstreamRequests = mutableListOf<HttpRequestEnvelopeV1>()
+      val adapter =
+        UiBuilderMcpAdapter(
+          UiBuilderDesignApiClient(
+            actorId = "agent:${AgentGrantProtocol.fingerprintOf(TOKEN_A)}",
+            transport =
+              UiBuilderHttpTransport { body ->
+                val request = json.decodeFromString(HttpRequestEnvelopeV1.serializer(), body)
+                upstreamRequests += request
+                UiBuilderHttpResponse(
+                  status = 200,
+                  body =
+                    json.encodeToString(
+                      HttpResponseEnvelopeV1(
+                        requestId = request.requestId,
+                        response = CatalogsResponseV1(emptyList()),
+                      ),
                     ),
-                  ),
-              )
-            },
-        ),
-      )
-    application {
-      installUiBuilderStreamableHttp(
-        UiBuilderStreamableHttpConfig(uiBuilderUrl = "https://preview.example/"),
-        UiBuilderSessionAuthenticator { token ->
-          require(token == TOKEN_A) { "rejected" }
-          AuthenticatedUiBuilderSession(tokenSessionBinding(token), adapter)
-        },
-      )
-    }
-
-    val missing = client.post("/ui-builder/mcp") { mcpBody(INITIALIZE) }
-    assertThat(missing.status).isEqualTo(HttpStatusCode.Unauthorized)
-
-    val initialized =
-      client.post("/ui-builder/mcp") {
-        bearer(TOKEN_A)
-        mcpBody(INITIALIZE)
+                )
+              },
+          ),
+        )
+      application {
+        installUiBuilderStreamableHttp(
+          UiBuilderStreamableHttpConfig(uiBuilderUrl = "https://preview.example/"),
+          UiBuilderSessionAuthenticator { token ->
+            require(token == TOKEN_A) { "rejected" }
+            AuthenticatedUiBuilderSession(tokenSessionBinding(token), adapter)
+          },
+        )
       }
-    assertWithMessage(initialized.bodyAsText())
-      .that(initialized.status)
-      .isEqualTo(HttpStatusCode.OK)
-    val sessionId = initialized.headers[MCP_SESSION_ID_HEADER]
-    assertThat(sessionId).isNotNull()
-    assertThat(initialized.bodyAsText()).contains("compose-preview-ui-builder")
 
-    val tools =
-      client.post("/ui-builder/mcp") {
-        bearer(TOKEN_A)
-        header(MCP_SESSION_ID_HEADER, sessionId!!)
-        mcpBody(TOOLS_LIST)
-      }
-    assertThat(tools.status).isEqualTo(HttpStatusCode.OK)
-    val toolNames =
-      json
-        .parseToJsonElement(tools.bodyAsText())
-        .jsonObject
-        .getValue("result")
-        .jsonObject
-        .getValue("tools")
-        .jsonArray
-        .map { it.jsonObject.getValue("name").jsonPrimitive.content }
-    assertThat(toolNames)
-      .containsExactlyElementsIn(
-        listOfNotNull(
-          "create_design",
-          "open_design",
-          "list_components",
-          "apply_design_operations",
-          "render_design",
-          "export_svg",
-          "export_compose",
-          "export_design".takeIf { McpBuildFeatures.remoteCompose },
-          "get_revision_diff",
-        ) +
-          if (McpBuildFeatures.remoteCompose && ExportFormatV1.entries.any { it.name == "RC" })
-            listOf("export_document")
-          else emptyList(),
-      )
-      .inOrder()
+      val missing = client.post("/ui-builder/mcp") { mcpBody(INITIALIZE) }
+      assertThat(missing.status).isEqualTo(HttpStatusCode.Unauthorized)
 
-    val crossedGrant =
-      client.post("/ui-builder/mcp") {
-        bearer(TOKEN_B)
-        header(MCP_SESSION_ID_HEADER, sessionId)
-        mcpBody(TOOLS_LIST)
-      }
-    assertThat(crossedGrant.status).isEqualTo(HttpStatusCode.Forbidden)
+      val initialized =
+        client.post("/ui-builder/mcp") {
+          bearer(TOKEN_A)
+          mcpBody(INITIALIZE)
+        }
+      assertWithMessage(initialized.bodyAsText())
+        .that(initialized.status)
+        .isEqualTo(HttpStatusCode.OK)
+      val sessionId = initialized.headers[MCP_SESSION_ID_HEADER]
+      assertThat(sessionId).isNotNull()
+      assertThat(initialized.bodyAsText()).contains("compose-preview-ui-builder")
 
-    val called =
-      client.post("/ui-builder/mcp") {
-        bearer(TOKEN_A)
-        header(MCP_SESSION_ID_HEADER, sessionId)
-        mcpBody(LIST_COMPONENTS)
-      }
-    assertThat(called.status).isEqualTo(HttpStatusCode.OK)
-    assertThat(called.bodyAsText()).contains("catalogs")
-    assertThat(upstreamRequests).hasSize(1)
+      val tools =
+        client.post("/ui-builder/mcp") {
+          bearer(TOKEN_A)
+          header(MCP_SESSION_ID_HEADER, sessionId!!)
+          mcpBody(TOOLS_LIST)
+        }
+      assertThat(tools.status).isEqualTo(HttpStatusCode.OK)
+      val toolNames =
+        json
+          .parseToJsonElement(tools.bodyAsText())
+          .jsonObject
+          .getValue("result")
+          .jsonObject
+          .getValue("tools")
+          .jsonArray
+          .map { it.jsonObject.getValue("name").jsonPrimitive.content }
+      assertThat(toolNames)
+        .containsExactlyElementsIn(
+          listOfNotNull(
+            "create_design",
+            "open_design",
+            "list_components",
+            "apply_design_operations",
+            "render_design",
+            "export_svg",
+            "export_compose",
+            "export_design".takeIf { McpBuildFeatures.remoteCompose },
+            "get_revision_diff",
+          ) +
+            if (McpBuildFeatures.remoteCompose && ExportFormatV1.entries.any { it.name == "RC" })
+              listOf("export_document")
+            else emptyList(),
+        )
+        .inOrder()
 
-    val deleted =
-      client.delete("/ui-builder/mcp") {
-        bearer(TOKEN_A)
-        header(MCP_SESSION_ID_HEADER, sessionId)
-        header(HttpHeaders.Host, "localhost")
-        header(HttpHeaders.Accept, ContentType.Application.Json.toString())
-      }
-    assertThat(deleted.status.value).isIn(listOf(200, 202, 204))
+      val crossedGrant =
+        client.post("/ui-builder/mcp") {
+          bearer(TOKEN_B)
+          header(MCP_SESSION_ID_HEADER, sessionId)
+          mcpBody(TOOLS_LIST)
+        }
+      assertThat(crossedGrant.status).isEqualTo(HttpStatusCode.Forbidden)
 
-    val afterDelete =
-      client.post("/ui-builder/mcp") {
-        bearer(TOKEN_A)
-        header(MCP_SESSION_ID_HEADER, sessionId)
-        mcpBody(TOOLS_LIST)
-      }
-    assertThat(afterDelete.status).isEqualTo(HttpStatusCode.NotFound)
-  }
+      val called =
+        client.post("/ui-builder/mcp") {
+          bearer(TOKEN_A)
+          header(MCP_SESSION_ID_HEADER, sessionId)
+          mcpBody(LIST_COMPONENTS)
+        }
+      assertThat(called.status).isEqualTo(HttpStatusCode.OK)
+      assertThat(called.bodyAsText()).contains("catalogs")
+      assertThat(upstreamRequests).hasSize(1)
 
-  private fun io.ktor.client.request.HttpRequestBuilder.bearer(token: String) {
-    header(HttpHeaders.Authorization, "Bearer $token")
-  }
+      val deleted =
+        client.delete("/ui-builder/mcp") {
+          bearer(TOKEN_A)
+          header(MCP_SESSION_ID_HEADER, sessionId)
+          header(HttpHeaders.Host, "localhost")
+          header(HttpHeaders.Accept, ContentType.Application.Json.toString())
+        }
+      assertThat(deleted.status.value).isIn(listOf(200, 202, 204))
 
-  private fun io.ktor.client.request.HttpRequestBuilder.mcpBody(body: String) {
-    header(HttpHeaders.Host, "localhost")
-    contentType(ContentType.Application.Json)
-    header(
-      HttpHeaders.Accept,
-      "${ContentType.Application.Json}, ${ContentType.Text.EventStream}",
-    )
-    setBody(body)
-  }
-
-  private companion object {
-    const val TOKEN_A = "grant-a"
-    const val TOKEN_B = "grant-b"
-    const val INITIALIZE =
-      """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"""
-    const val TOOLS_LIST = """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"""
-    const val LIST_COMPONENTS =
-      """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_components","arguments":{}}}"""
-    val json = Json {
-      encodeDefaults = true
-      explicitNulls = false
-      ignoreUnknownKeys = false
+      val afterDelete =
+        client.post("/ui-builder/mcp") {
+          bearer(TOKEN_A)
+          header(MCP_SESSION_ID_HEADER, sessionId)
+          mcpBody(TOOLS_LIST)
+        }
+      assertThat(afterDelete.status).isEqualTo(HttpStatusCode.NotFound)
     }
   }
+}
+
+private const val TOKEN_A = "grant-a"
+
+private const val TOKEN_B = "grant-b"
+
+private const val INITIALIZE =
+  """{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"""
+
+private const val TOOLS_LIST = """{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"""
+
+private const val LIST_COMPONENTS =
+  """{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_components","arguments":{}}}"""
+
+private val json = Json {
+  encodeDefaults = true
+  explicitNulls = false
+  ignoreUnknownKeys = false
+}
+
+private fun io.ktor.client.request.HttpRequestBuilder.bearer(token: String) {
+  header(HttpHeaders.Authorization, "Bearer $token")
+}
+
+private fun io.ktor.client.request.HttpRequestBuilder.mcpBody(body: String) {
+  header(HttpHeaders.Host, "localhost")
+  contentType(ContentType.Application.Json)
+  header(
+    HttpHeaders.Accept,
+    "${ContentType.Application.Json}, ${ContentType.Text.EventStream}",
+  )
+  setBody(body)
 }

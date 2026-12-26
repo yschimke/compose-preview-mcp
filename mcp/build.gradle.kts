@@ -11,6 +11,7 @@ plugins {
   application
   alias(libs.plugins.kotlin.jvm)
   alias(libs.plugins.kotlin.serialization)
+  alias(libs.plugins.testballoon)
   alias(libs.plugins.ktfmt)
 }
 
@@ -199,26 +200,17 @@ dependencies {
   add("uiBuilderWeb", "${libs.composeai.ui.builder.web.get()}@zip")
 
   testImplementation(platform(libs.junit.bom))
-  testImplementation(libs.junit.jupiter)
-  testImplementation(libs.junit)
+  testImplementation(libs.testballoon.framework.core)
+  testImplementation(libs.kotlin.test)
   testImplementation(libs.truth)
   testImplementation(libs.kotlinx.coroutines.core)
   testImplementation(libs.ktor.server.test.host)
-  // Runs the JUnit 4 tests: without it the JUnit Platform leaves them out without failing.
-  testRuntimeOnly(libs.junit.vintage.engine)
   testRuntimeOnly(libs.junit.platform.launcher)
 }
 
-// New tests use JUnit 6 (Jupiter) and Truth. The JUnit 4 ones run on the vintage engine beside
-// them; convert one when you change it.
+// Tests are TestBalloon suites, run concurrently (`McpTestSession`), on the JUnit Platform.
 tasks.withType<Test>().configureEach {
   useJUnitPlatform()
-  // Test classes run in parallel, the methods of one class in order.
-  systemProperty("junit.vintage.execution.parallel.enabled", "true")
-  systemProperty("junit.vintage.execution.parallel.classes", "true")
-  systemProperty("junit.jupiter.execution.parallel.enabled", "true")
-  systemProperty("junit.jupiter.execution.parallel.mode.default", "same_thread")
-  systemProperty("junit.jupiter.execution.parallel.mode.classes.default", "concurrent")
   // `-Pmcp.real=true` enables `RealMcpEndToEndTest`; `-Pmcp.workdir=<path>` points it at another
   // checkout (default: the test's working directory).
   val mcpReal = providers.gradleProperty("mcp.real").orNull == "true"

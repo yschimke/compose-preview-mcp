@@ -17,7 +17,7 @@ truth = "1.4.5"
 composeai-tools = "2.116.1"
 composeai-contracts = "3.52.1"
 composeai-preview-daemon = "3.31.0"
-composeai-ui-builder = "3.157.0"
+composeai-ui-builder = "3.184.0"
 # The TypeScript Remote Compose player the `.rc` viewer inlines (rc-players' browser bundle).
 # `harness/stage-rc-player.mjs` reads this line too.
 remote-compose-player-js = "4.15.0"

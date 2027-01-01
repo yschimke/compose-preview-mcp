@@ -1,5 +1,20 @@
 # Changelog
 
+## [4.31.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.30.0...v4.31.0) (2027-01-01)
+
+
+### Bug Fixes
+
+* **deps:** update compose-ai-tools to 2.116.1, the daemon to 3.31.0 and contracts to 3.52.1 ([#308](https://github.com/yschimke/compose-preview-mcp/issues/308)) ([7c60723](https://github.com/yschimke/compose-preview-mcp/commit/7c6072314afea89c39b80c7d436c41addf2510de))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.1 ([#290](https://github.com/yschimke/compose-preview-mcp/issues/290)) ([a27e4e1](https://github.com/yschimke/compose-preview-mcp/commit/a27e4e1eee27f9b4a817c3a6b768bd001b0e595f))
+* **deps:** update dependency ee.schimke.composeai:compose-ai-tools-bom to v2.109.2 ([#293](https://github.com/yschimke/compose-preview-mcp/issues/293)) ([ab1bdf2](https://github.com/yschimke/compose-preview-mcp/commit/ab1bdf236ec80d00b2b167dbfbec9f6105d08c6d))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.3 ([#291](https://github.com/yschimke/compose-preview-mcp/issues/291)) ([b811a71](https://github.com/yschimke/compose-preview-mcp/commit/b811a71366d8a6e4f4d650773c2c5580e95d4d79))
+* **deps:** update dependency ee.schimke.composeai:compose-preview-daemon-bom to v3.30.4 ([#294](https://github.com/yschimke/compose-preview-mcp/issues/294)) ([f04c5b9](https://github.com/yschimke/compose-preview-mcp/commit/f04c5b92cee2d7c9167f7862b7384236428d303f))
+* **deps:** update dependency ee.schimke.composeai:remote-compose-player-js-dist to v4 ([#300](https://github.com/yschimke/compose-preview-mcp/issues/300)) ([32b37be](https://github.com/yschimke/compose-preview-mcp/commit/32b37bed26bd90a529c97e7555a1208569a247b0))
+* **deps:** update the UI builder to 3.184.0 ([#309](https://github.com/yschimke/compose-preview-mcp/issues/309)) ([4e6501a](https://github.com/yschimke/compose-preview-mcp/commit/4e6501ad576d4fb9b1fd090a6353730f4900825d))
+* **mcp-app:** take the viewer and preview library from compose-preview-server v3.235.0 ([#289](https://github.com/yschimke/compose-preview-mcp/issues/289)) ([292fd61](https://github.com/yschimke/compose-preview-mcp/commit/292fd61e49c8c64e4cee40647129cc3aa50a8d01))
+* **security:** prevent protocol-relative apiBase bypass and harden bridge token handling ([#304](https://github.com/yschimke/compose-preview-mcp/issues/304)) ([a2a3661](https://github.com/yschimke/compose-preview-mcp/commit/a2a3661075a15d04792c79e80903f7243c642acf))
+
 ## [4.30.0](https://github.com/yschimke/compose-preview-mcp/compare/v4.29.0...v4.30.0) (2026-12-06)
 
 
